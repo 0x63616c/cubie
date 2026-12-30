@@ -11,7 +11,8 @@ struct HelpView: View {
                     Section("Your cube") {
                         Text("Start with any face. Keep all nine stickers in view until its grid fills in.")
                         Text("Turn the whole cube to show a new center. Any side can be on top. Keep the layers together.")
-                        Text("Tap the shutter to take a photo yourself or choose up to six from Photos, one per face.")
+                        Text("If the dots miss the stickers, tap the center sticker. In dim light, tap the lightning bolt.")
+                        Text("Use the shutter or choose up to six pictures from Photos, one per face.")
                         Text("Tap a scanned face to edit it. Choose a color, then tap the sticker to change it.")
                     }
                 }

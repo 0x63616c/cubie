@@ -2,7 +2,7 @@ import AVFoundation
 import PhotosUI
 import SwiftUI
 
-private enum EntryMode { case camera, library, edit, adjust, review }
+private enum EntryMode { case camera, library, edit, photo, review }
 
 struct CaptureView: View {
     let manual: Bool
@@ -21,7 +21,14 @@ struct CaptureView: View {
     @State private var camera = PhotoCamera()
     @State private var cameraReady = false
     @State private var captured: UIImage?
-    @State private var photos = [Face: (UIImage, FaceGrid)]()
+    @State private var photos = [Face: (UIImage, FaceReading)]()
+    @State private var photoReading: FaceReading?
+    @State private var target: SamplePoint?
+    @State private var targetTask: Task<Void, Never>?
+    @State private var torch = false
+    @State private var switchingLight = false
+    @State private var lightUnavailable = false
+    @State private var showTapHint = false
     @State private var picking = false
     @State private var selection = [PhotosPickerItem]()
     @State private var queue = [PhotosPickerItem]()
@@ -31,11 +38,11 @@ struct CaptureView: View {
     @State private var showHelp = false
     @State private var task: Task<Void,Never>?
     @State private var reading: FaceReading?
-    @State private var grid = FaceGrid.standard
     @State private var hold = SteadyFace()
     @State private var progress = 0.0
     @State private var captureCount = 0
     @State private var lastSaved: Face?
+    @State private var duplicate: Face?
 
     init(manual: Bool, open: @escaping (Walkthrough) -> Void) {
         self.manual = manual
@@ -56,6 +63,7 @@ struct CaptureView: View {
     private var focused: Face? {
         switch mode {
         case .edit: face
+        case .photo: photoReading?.tiles[4] ?? replacing
         case .review:
             if case let .choose(side, _, _) = review { side } else { nil }
         default: replacing ?? center ?? (scan.remaining.count == 1 ? scan.remaining.first : nil)
@@ -107,13 +115,31 @@ struct CaptureView: View {
         .overlay { if busy { ProgressView().padding(20).background(.regularMaterial, in: Circle()) } }
         .sheet(isPresented: $showHelp) { HelpView(scanning: true) }
         .task(id: needsCamera) {
-            guard needsCamera else { camera.stop(); cameraReady = false; resetTracking(); return }
+            guard needsCamera else {
+                camera.stop()
+                torch = false
+                lightUnavailable = false
+                cameraReady = false
+                resetTracking()
+                return
+            }
             let ready = await camera.start()
             guard !Task.isCancelled else { return }
             cameraReady = ready
             if !ready { mode = .library }
         }
-        .onDisappear { camera.stop(); task?.cancel() }
+        .task(id: needsCamera && cameraReady && center == nil && !busy) {
+            showTapHint = false
+            guard needsCamera, cameraReady, center == nil, !busy else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { showTapHint = true }
+        }
+        .task(id: lightUnavailable) {
+            guard lightUnavailable else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { lightUnavailable = false }
+        }
+        .onDisappear { camera.stop(); task?.cancel(); targetTask?.cancel() }
         .photosPicker(isPresented: $picking, selection: $selection,
                       maxSelectionCount: replacing == nil ? max(1, scan.remaining.count) : 1,
                       selectionBehavior: .ordered, matching: .images)
@@ -150,7 +176,7 @@ struct CaptureView: View {
         switch mode {
         case .review: return assembled == nil ? "Check cube" : "Your cube"
         case .edit: return manual ? "Enter cube" : "Edit face"
-        case .adjust: return "Adjust grid"
+        case .photo: return "Check photo"
         default: return "\(scan.saved.count) of 6 faces"
         }
     }
@@ -187,8 +213,17 @@ struct CaptureView: View {
             orientation(face)
         } else if mode == .edit {
             HStack { dot(face); Text("\(face.colorName) center") }
-        } else if mode == .adjust {
-            Text("Match the four corner stickers")
+        } else if mode == .photo {
+            if let side = photoReading?.tiles[4] {
+                HStack {
+                    dot(side)
+                    Text(scan.saved.contains(side) && replacing != side ? "\(side.colorName) already saved" : "\(side.colorName) center")
+                }
+            } else {
+                Text("Tap the center sticker")
+            }
+        } else if mode == .library, let duplicate {
+            Text("\(duplicate.colorName) already scanned")
         } else if let side = replacing ?? (scan.remaining.count == 1 ? scan.remaining.first : nil) {
             HStack { dot(side); Text("Show the \(side.colorName.lowercased()) center") }
         } else if mode == .library {
@@ -229,35 +264,54 @@ struct CaptureView: View {
                 .accessibilityAddTraits(focused == item ? .isSelected : [])
                 .buttonStyle(Press())
             }
-        }.disabled(mode == .adjust)
+        }.disabled(mode == .photo)
     }
 
     @ViewBuilder private var stage: some View {
         switch mode {
         case .edit: editor
         case .camera:
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 Color.black
                 if cameraReady {
-                    Viewfinder(camera: camera) { result in
-                        Task { @MainActor in observe(result) }
+                    GeometryReader { geo in
+                        Viewfinder(camera: camera) { result in
+                            Task { @MainActor in observe(result) }
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guideCamera(at: SamplePoint(location.x,location.y) / geo.size.width)
+                        }
                     }
                     if let reading {
-                        FaceOverlay(grid: reading.grid, colors: reading.tiles)
+                        FaceOverlay(reading: reading, saved: scan.saved.contains(reading.tiles[4]) && replacing == nil)
+                    } else if let target {
+                        ScanTarget(point: target)
                     }
-                } else { ProgressView().tint(.white) }
+                    if PhotoCamera.hasTorch { lightButton.padding(12) }
+                } else { ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }.clipShape(.rect(cornerRadius: 24))
         case .library:
             Button { picking = true } label: {
                 PhotoStack().contentShape(Rectangle())
             }.buttonStyle(Press()).accessibilityLabel("Choose photos")
-        case .adjust:
+        case .photo:
             if let captured {
-                ZStack {
-                    Color.black
-                    Image(uiImage: captured).resizable().scaledToFit()
-                    FaceOverlay(grid: grid, colors: nil) { grid = $0 }
-                }.clipShape(.rect(cornerRadius: 22))
+                GeometryReader { geo in
+                    ZStack {
+                        Color.black
+                        Image(uiImage: captured).resizable().scaledToFit()
+                        if let photoReading { FaceOverlay(reading: photoReading) }
+                        else if let target { ScanTarget(point: target) }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        locateFace(in: captured, at: SamplePoint(location.x,location.y) / geo.size.width)
+                    }
+                    .accessibilityLabel("Photo of cube")
+                    .accessibilityHint("Tap the center sticker to locate the face.")
+                    .clipShape(.rect(cornerRadius: 22))
+                }
             }
         case .review:
             if case let .choose(side, _, options) = review {
@@ -338,6 +392,7 @@ struct CaptureView: View {
     }
 
     private var status: String {
+        if lightUnavailable { return "The camera light is unavailable." }
         if let center {
             if !scan.accepts(center, replacing: replacing) {
                 if let replacing { return "Find the \(replacing.colorName.lowercased()) center to replace this face." }
@@ -345,6 +400,8 @@ struct CaptureView: View {
             }
             return automatic ? "Hold steady" : "Tap the shutter"
         }
+        if target != nil { return "Hold steady" }
+        if showTapHint { return "Try tapping the center sticker." }
         if let lastSaved, replacing == nil { return "\(lastSaved.colorName) saved" }
         return automatic ? "Hold all nine stickers in view to scan." : "Keep all nine stickers in view, then tap the shutter."
     }
@@ -372,9 +429,9 @@ struct CaptureView: View {
                         Button {
                             replacing = face
                             captured = photo.0
-                            grid = photo.1
-                            mode = .adjust
-                        } label: { Label("Adjust", systemImage: "viewfinder") }
+                            photoReading = photo.1
+                            mode = .photo
+                        } label: { Label("View photo", systemImage: "photo") }
                     }
                     if !scan.saved.contains(face) {
                         Button("Cancel") { resumeScan() }
@@ -406,7 +463,7 @@ struct CaptureView: View {
             }
         case .camera:
             HStack(spacing: 6) {
-                if let saved = center ?? lastSaved, scan.saved.contains(saved), replacing == nil {
+                if !lightUnavailable && !showTapHint && target == nil, let saved = center ?? lastSaved, scan.saved.contains(saved), replacing == nil {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
                 hint(status)
@@ -432,18 +489,37 @@ struct CaptureView: View {
                     }.accessibilityLabel("Enter by hand")
                 }
             }.padding(.horizontal, 8)
-        case .adjust:
-            hint("Drag each dot to the middle of its sticker.")
-            PrimaryButton("Read face", symbol: "viewfinder") {
-                if let image = captured {
-                    let result = PhotoGrid.reader(image).sample(grid)
-                    if scan.accepts(result.tiles[4], replacing: replacing) { save(result.tiles) }
+        case .photo:
+            if let result = photoReading {
+                let valid = scan.accepts(result.tiles[4], replacing: replacing)
+                if valid {
+                    hint("If the dots are off, tap the center sticker.")
+                } else {
+                    hint("Choose the center color if it was misread.")
+                }
+                PrimaryButton(valid ? "Use this face" : "Choose center", symbol: valid ? "checkmark" : "eyedropper") {
+                    if valid { save(result.tiles) }
                     else { uncertain = result }
+                }
+            } else {
+                if target != nil {
+                    hint("Couldn’t see all nine stickers. Try another photo.")
+                }
+                if queue.isEmpty {
+                    PrimaryButton(Self.cameraAvailable ? "Retake" : "Choose another photo",
+                                  symbol: Self.cameraAvailable ? "camera" : "photo") {
+                        captured = nil
+                        resetTracking()
+                        mode = activeMode
+                        if activeMode == .library { picking = true }
+                    }
                 }
             }
             Button(queue.isEmpty ? "Cancel" : "Skip photo") {
-                if queue.isEmpty { resumeScan() }
-                else { loadNext() }
+                if let replacing, queue.isEmpty, scan.saved.contains(replacing) {
+                    photoReading = nil
+                    edit(replacing)
+                } else { resumeScan() }
             }.frame(minHeight: 44)
         case .review:
             if let assembled {
@@ -462,14 +538,56 @@ struct CaptureView: View {
         }
     }
 
+    private var lightButton: some View {
+        Button {
+            switchingLight = true
+            resetTracking()
+            let enabled = !torch
+            Task {
+                let changed = await camera.setTorch(enabled)
+                switchingLight = false
+                guard needsCamera else { return }
+                lightUnavailable = !changed
+                if changed { torch = enabled }
+            }
+        } label: {
+            Image(systemName: torch ? "bolt.fill" : "bolt.slash.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(torch ? Color.black : .white)
+                .frame(width: 46, height: 46)
+                .background(torch ? Color.yellow : Color.black.opacity(0.56), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+                .contentTransition(reduce ? .identity : .symbolEffect(.replace))
+        }
+        .buttonStyle(Press())
+        .disabled(switchingLight)
+        .accessibilityLabel("Camera light")
+        .accessibilityValue(torch ? "On" : "Off")
+        .accessibilityHint(torch ? "Turn off the light" : "Turn on the light")
+        .sensoryFeedback(.selection, trigger: torch)
+    }
+
+    private func guideCamera(at point: SamplePoint) {
+        resetTracking()
+        target = point
+        camera.targetCenter(point)
+        targetTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { target = nil }
+        }
+    }
+
     private func resetTracking() {
+        if target != nil { camera.targetCenter(nil) }
+        targetTask?.cancel()
+        target = nil
         reading = nil
         progress = 0
         hold = SteadyFace()
     }
 
     private func observe(_ result: FaceReading?) {
-        guard needsCamera, !busy, error == nil else { return }
+        guard needsCamera, !busy, !switchingLight, error == nil else { return }
         reading = result
         guard automatic, let center, scan.accepts(center, replacing: replacing) else {
             hold = SteadyFace()
@@ -489,8 +607,9 @@ struct CaptureView: View {
     }
 
     private func shutter() {
-        if let reading, reading.reliable, scan.accepts(reading.tiles[4], replacing: replacing) {
-            save(reading.tiles)
+        if let reading, reading.reliable {
+            if scan.accepts(reading.tiles[4], replacing: replacing) { save(reading.tiles) }
+            else { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
             return
         }
         busy = true
@@ -503,6 +622,7 @@ struct CaptureView: View {
 
     private func loadNext() {
         busy = true
+        duplicate = nil
         let item = queue.removeFirst()
         task = Task { await process(try? await item.loadTransferable(type: Data.self)) }
     }
@@ -515,24 +635,40 @@ struct CaptureView: View {
             return
         }
         let image = await original.byPreparingThumbnail(ofSize: CGSize(width: 1200, height: 1200)) ?? original
-        let reader = PhotoGrid.reader(image)
-        let found = await Task.detached(priority: .userInitiated) { reader.find() }.value
         guard !Task.isCancelled else { return }
-        busy = false
-        captured = image
-        grid = found?.grid ?? .standard
-        if let found, found.reliable, scan.accepts(found.tiles[4], replacing: replacing) {
-            save(found.tiles)
-        } else {
-            mode = .adjust
+        locateFace(in: image)
+    }
+
+    private func locateFace(in image: UIImage, at point: SamplePoint? = nil) {
+        busy = true
+        let reader = PhotoGrid.reader(image)
+        task = Task {
+            let found = await Task.detached(priority: .userInitiated) { reader.find(near: point) }.value
+            guard !Task.isCancelled else { return }
+            busy = false
+            captured = image
+            photoReading = found
+            if let found, found.reliable, replacing == nil, scan.isDuplicate(found.tiles) {
+                duplicate = found.tiles[4]
+                lastSaved = found.tiles[4]
+                resumeScan()
+            } else if let found, found.reliable, scan.accepts(found.tiles[4], replacing: replacing),
+                      point == nil || replacing == nil {
+                save(found.tiles)
+            } else {
+                mode = .photo
+                target = point
+            }
         }
     }
 
     private func save(_ tiles: [Face]) {
         guard scan.record(tiles, replacing: replacing) else { return }
         let side = tiles[4]
-        photos[side] = captured.map { ($0, grid) }
+        if let captured, let photoReading { photos[side] = (captured, photoReading) }
+        else { photos[side] = nil }
         lastSaved = side
+        duplicate = nil
         review = nil
         captureCount += 1
         resumeScan()
@@ -540,6 +676,7 @@ struct CaptureView: View {
 
     private func resumeScan() {
         captured = nil
+        photoReading = nil
         replacing = nil
         resetTracking()
         if !queue.isEmpty { loadNext() }

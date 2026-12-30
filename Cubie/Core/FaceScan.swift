@@ -12,6 +12,17 @@ struct FaceScan: Sendable {
         return !saved.contains(center)
     }
 
+    func isDuplicate(_ tiles: [Face]) -> Bool {
+        guard tiles.count == 9, saved.contains(tiles[4]) else { return false }
+        let recorded = cube.tiles[tiles[4].indices]
+        var rotated = tiles
+        for _ in 0..<4 {
+            if recorded.elementsEqual(rotated) { return true }
+            rotated = Self.clockwise(rotated)
+        }
+        return false
+    }
+
     @discardableResult
     mutating func record(_ tiles: [Face], replacing: Face? = nil) -> Bool {
         guard tiles.count == 9, accepts(tiles[4], replacing: replacing) else { return false }

@@ -13,6 +13,42 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
     private var report: (@Sendable (FaceReading?) -> Void)?
     private var lastFrame = -Double.infinity
     private var angle: CGFloat = 90
+    private var target: SamplePoint?
+    private var targetDeadline = 0.0
+
+    static var hasTorch: Bool {
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.hasTorch == true
+    }
+
+    func setTorch(_ enabled: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                continuation.resume(returning: configureTorch(enabled))
+            }
+        }
+    }
+
+    // The torch lights the live preview too. Keep the level low to limit
+    // reflections on glossy stickers, and always release it with the camera.
+    private func configureTorch(_ enabled: Bool) -> Bool {
+        guard let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+              device.hasTorch, !enabled || (session.isRunning && device.isTorchAvailable) else { return false }
+        if !enabled && device.torchMode == .off { return true }
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+            if enabled { try device.setTorchModeOn(level: 0.3) }
+            else { device.torchMode = .off }
+            return true
+        } catch { return false }
+    }
+
+    func targetCenter(_ point: SamplePoint?) {
+        queue.async { [self] in
+            target = point
+            targetDeadline = ProcessInfo.processInfo.systemUptime + 2
+        }
+    }
 
     func start() async -> Bool {
         guard AVCaptureDevice.default(for: .video) != nil else { return false }
@@ -50,6 +86,7 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
 
     func align(to rotation: CGFloat, onFrame: @escaping @Sendable (FaceReading?) -> Void) {
         queue.async { [self] in
+            if rotation != angle { target = nil }
             angle = rotation
             if let connection = frames.connection(with: .video), connection.isVideoRotationAngleSupported(rotation) {
                 connection.videoRotationAngle = rotation
@@ -61,6 +98,8 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
     func stop() {
         queue.async { [self] in
             report = nil
+            target = nil
+            _ = configureTorch(false)
             lastFrame = -Double.infinity
             if session.isRunning { session.stopRunning() }
         }
@@ -89,7 +128,8 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
             }
         }
         CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-        report(FaceFinder(rgba: pixels, size: size).find())
+        if ProcessInfo.processInfo.systemUptime > targetDeadline { target = nil }
+        report(FaceFinder(rgba: pixels, size: size).find(near: target))
     }
 
     func capture(_ handler: @escaping @Sendable (Data?) -> Void) {
@@ -148,8 +188,8 @@ struct Viewfinder: UIViewRepresentable {
 }
 
 enum PhotoGrid {
-    // Preserve the entire photo so the correction handles work even when a
-    // sticker falls outside the live square. Drawing UIImage applies EXIF.
+    // Match the aspect-fit photo exactly, including EXIF and the letterbox.
+    // This keeps taps in the same normalized space as live detections.
     static func reader(_ image: UIImage) -> FaceFinder {
         let n = 300, side = CGFloat(n)
         let scale = side / max(image.size.width, image.size.height)

@@ -2,8 +2,7 @@ import Foundation
 
 typealias SamplePoint = SIMD2<Double>
 
-/// Coordinates are relative to the square shown in the viewfinder. The handles
-/// sit on the centers of the four corner stickers in clockwise order.
+/// Clockwise corner sticker centers in the normalized viewfinder square.
 struct FaceGrid: Equatable, Sendable {
     var corners: [SamplePoint]
     static let standard = FaceGrid(corners: [[0.2,0.2],[0.8,0.2],[0.8,0.8],[0.2,0.8]])
@@ -123,10 +122,69 @@ struct FaceFinder {
         return Array(output.sorted { $0.side > $1.side }.prefix(36))
     }
 
+    func find(near hint: SamplePoint? = nil) -> FaceReading? {
+        guard size >= 24 else { return nil }
+        let patches = findPatches(near: hint).flatMap { hasStickerBoundaries($0) ? $0 : nil }
+        if let patches, patches.reliable { return patches }
+        if let fit = SeamFinder(self).locate(near: hint) {
+            let read = sample(fit.grid)
+            let certain = fit.score >= (hint == nil ? 0.71 : 0.59) && read.reliable
+            if hasStickerBoundaries(read) && (certain || patches == nil) {
+                return FaceReading(grid: fit.grid, tiles: read.tiles, reliable: certain)
+            }
+        }
+        return patches
+    }
+
+    /// A patterned wall can have equally spaced edges. Two stickers of the
+    /// same color should have a narrow seam that is darker than *both* sides.
+    /// Measure five parallel profiles across each of the twelve boundaries.
+    private func hasStickerBoundaries(_ read: FaceReading) -> Bool {
+        let points = read.grid.centers.map { $0 * Double(size) }
+        func brightness(_ position: SamplePoint) -> Double {
+            let x = min(size-1, max(0, Int(position.x.rounded())))
+            let y = min(size-1, max(0, Int(position.y.rounded())))
+            return rgb(y*size+x).max()
+        }
+        var matched = 0
+        for direction in [1,3] {
+            let perpendicular = 4 - direction
+            var support = 0
+            for i in 0..<9 where direction == 1 ? i%3 < 2 : i < 6 {
+                let j = i+direction
+                if read.tiles[i] != read.tiles[j] {
+                    support += 1
+                    continue
+                }
+                let middle = (points[i]+points[j])*0.5
+                let step = points[j]-points[i]
+                let line = (points[4+perpendicular]-points[4-perpendicular])*0.5
+                // A real seam continues along the same line. Stripes and
+                // noise can have dark pixels at unrelated offsets.
+                var votes = [Int](repeating: 0, count: 7)
+                for t in [-0.28,-0.14,0,0.14,0.28] {
+                    let p = middle + line*t
+                    let left = brightness(p-step*0.24), right = brightness(p+step*0.24)
+                    let ramp = abs(left-brightness(p-step*0.36)) + abs(right-brightness(p+step*0.36))
+                    let low = min(left,right)
+                    guard low >= 42, ramp < low*0.24 else { continue }
+                    let threshold = low - max(6, 0.064*low + 0.5*ramp)
+                    for offset in -3...3 {
+                        if brightness(p+step*(Double(offset)*0.043)) < threshold { votes[offset+3] += 1 }
+                    }
+                }
+                if votes.contains(where: { $0 >= 3 }) { support += 1 }
+            }
+            if support < 4 { return false }
+            matched += support
+        }
+        return matched >= 9
+    }
+
     /// Try adjacent right/down vectors, then choose the 3×3 window with the
     /// most matching sticker centers. Iterating local triples tolerates missing
     /// components caused by logos, highlights or hands near the edge.
-    func find() -> FaceReading? {
+    private func findPatches(near hint: SamplePoint?) -> FaceReading? {
         let regions = patches()
         guard regions.count >= 6 else { return nil }
         var bestScore = 5.4
@@ -147,6 +205,7 @@ struct FaceFinder {
                     // The anchor can occupy any one of the upper left 2×2 cells.
                     for k in 0..<4 {
                         let origin = anchor.center - u * Double(k%2) - v * Double(k/2)
+                        if let hint, (origin + u + v - hint * Double(size)).magnitude > 0.7 * max(a,b) { continue }
                         var hits = [SamplePoint?](repeating: nil, count: 9)
                         var score = 0.0
                         for region in regions {

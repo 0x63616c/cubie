@@ -14,14 +14,16 @@ Cubie is a native iPhone app that scans a 3×3 cube and animates the solution on
 3. After all six faces, compare the 3D preview with your cube. If more than one arrangement fits, hold the indicated colors in front and on top, then tap the matching grid.
 4. Tap **Solve cube**. Start with yellow up and blue facing you. Play the solution or use the arrows to step through it. Tap a move to jump to the position just before that turn.
 
-You can also tap the shutter or import up to six pictures at once from Photos, one per face. For a blurry or tilted photo, drag the four dots to the centers of the corner stickers, then tap **Read face**.
+If the dots miss the stickers, **tap the center sticker** in the viewfinder or photo. Cubie will look for the grid around that point. In dim light, tap the lightning bolt to turn the camera light on or off. It switches off when you leave the camera.
+
+You can also tap the shutter or import up to six pictures at once from Photos, one per face. If the app can’t read all nine stickers, try a clearer photo.
 
 Tap a face to correct a sticker or retake it. If one sticker could explain a color mismatch, Cubie marks it and asks before changing it. Reflections and deep shadows can affect detection. Try diffuse light or use **Enter manually**.
 
 Cubie assumes a standard color scheme with red on the right when yellow is up and blue is in front. Recent cubes stores up to 20 positions and their dates.
 
 <p align="center">
-  <img src="Screenshots/Adjustment.png" width="48%" alt="Adjusting the sample points on a tilted synthetic test image">
+  <img src="Screenshots/Detection.png" width="48%" alt="Automatic sticker detection on a tilted synthetic test image">
   <img src="Screenshots/Review.png" width="48%" alt="Checking the assembled cube in dark mode">
 </p>
 
@@ -52,13 +54,14 @@ The Xcode project is checked in. If you change the project structure, update [pr
 
 ## Test
 
-Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. A sequence of synthetic frames also exercises detection through playback, including a duplicate face.
+Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. The suite includes 36 faint-seam images, 36 non-cube backgrounds, tap selection between two faces and a synthetic frame sequence through playback.
 
 For a device check, scan a known scramble in a different order each time. Hold a face in view for an extra second to check that it counts once. Compare the preview with the cube and play the returned moves. Test folding during review and playback to check that the current face and move are preserved.
 
 ## Implementation
 
 - [FaceFinder](Cubie/Core/FaceFinder.swift) groups sticker pixels and fits a 3×3 grid at the observed position, tilt and scale. It checks for agreement across live frames before accepting a face.
+- [SeamFinder](Cubie/Core/SeamFinder.swift) looks for pairs of grid lines when same-colored stickers merge. It scores candidate grids against the local contrast of the seams and sticker interiors.
 - [FaceScan](Cubie/Core/FaceScan.swift) groups faces by center color and checks candidate rotations against the legal edges, corners and permutations of a physical cube.
 - [Cube](Cubie/Core/Cube.swift) represents each sticker by its location and outward normal. The solver and [renderer](Cubie/Views/CubeRenderer.swift) share that coordinate system.
 - [TwoPhase](Cubie/Core/TwoPhase.swift) implements [Herbert Kociemba’s two-phase method](https://www.kociemba.org/math/twophase.htm). It builds its tables in memory and verifies the returned sequence by replay. Move counts are not guaranteed to be minimal.

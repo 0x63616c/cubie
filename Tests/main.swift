@@ -213,3 +213,106 @@ for i in 0...5 {
     precondition((fraction == 1) == (i == 5))
 }
 print("Passed 288 angles and scales with a center logo, plus diagonal hold checks.")
+
+// Low-contrast stickerless seams and softened edges in warm, uneven light.
+// In these images the brightest channel may change by only 2–15 levels per
+// pixel. Color segmentation alone joins adjacent stickers of the same color.
+func softFace(_ tiles: [Face], size n: Int = 216, center: SamplePoint, step: Double,
+              angle: Double, shear: Double, taper: Double, seam: Double = 0.19) -> FaceFinder {
+    var pixels = [UInt8](repeating: 255, count: 4*n*n)
+    let u = SamplePoint(cos(angle),sin(angle)), v = SamplePoint(-u.y,u.x)
+    for i in 0..<(n*n) {
+        let p = (SamplePoint(Double(i%n), Double(i/n)) - center) / step
+        let y = (p*v).sum() / (1 - 0.65*abs(shear))
+        let x = ((p*u).sum() - shear*y) / (1 + taper*y)
+        let row = Int(y.rounded()+1), col = Int(x.rounded()+1)
+        let dx = abs(x - x.rounded()), dy = abs(y - y.rounded())
+        for c in 0..<3 {
+            var val = 100 + 14*sin(0.18*Double(i%n) + 0.09*Double(i/n) + Double(c))
+            if (0...2).contains(row), (0...2).contains(col) {
+                val = Double(pigments[tiles[row*3+col].rawValue][c])
+                let gap = max(dx,dy)
+                val *= 1 - seam * max(0, (gap - 0.413)/0.087)
+                if dx+dy > 0.90 { val *= 0.48 }
+                if row == 1 && col == 1 && dx*dx+dy*dy < 0.014 { val = 40 }
+            }
+            let illumination = (0.92 - Double(i%n)/Double(n)*0.23) * [1.04, 1.0, 0.91][c]
+            pixels[4*i+c] = UInt8(clamping: Int(val*illumination))
+        }
+    }
+    for _ in 0..<2 {
+        let old = pixels
+        for i in n..<(n*n-n) where i % n != 0 && i % n != n-1 {
+            for c in 0..<3 {
+                let j = i*4+c
+                pixels[j] = UInt8((4*Int(old[j])+Int(old[j-4])+Int(old[j+4])+Int(old[j-4*n])+Int(old[j+4*n]))/8)
+            }
+        }
+    }
+    return FaceFinder(rgba: pixels, size: n)
+}
+let stressPoses = [(SamplePoint(90,105),35.0,0.13,0.0,0.0),
+                   (SamplePoint(120, 90),40.0, -0.28,0.13,0.03),
+                   (SamplePoint(82,114),28.0,0.55,-0.07,0.01),
+                   (SamplePoint(98,100),42.0,-0.01,0.0,0.0)]
+let stressColors: [[Face]] = Face.allCases.map { Array(repeating: $0, count: 9) }
+    + [Array(Pattern.all[0].cube.tiles[Face.front.indices]), [.up,.up,.up,.front,.front,.front,.front,.front,.front],reference]
+for (center, step, angle, shear, taper) in stressPoses {
+    for stickers in stressColors {
+        let photo = softFace(stickers, center: center, step: step, angle: angle, shear: shear, taper: taper)
+        guard let read = photo.find(), read.reliable, read.tiles == stickers
+        else { fatalError("Failed to separate low contrast stickers for \(stickers)") }
+        let offset = center + SamplePoint(step*0.23,-step*0.18)
+        precondition(photo.find(near: offset/Double(photo.size))?.tiles == stickers)
+    }
+}
+print("Passed 36 stickerless faces with soft seams, with and without a center hint.")
+
+// Two faces in a frame must be distinguishable with a single tap.
+let blueFace = fixture(reference, center:[54,110], step: 27, angle: 0.12)
+let yellowTiles = Array(expected.tiles[Face.up.indices])
+let yellowFace = fixture(yellowTiles, center:[160,105], step: 28, angle: -0.16)
+var pair = blueFace.rgba
+for row in 0..<216 {
+    let range = (row*216+108)*4..<(row+1)*216*4
+    pair.replaceSubrange(range, with: yellowFace.rgba[range])
+}
+let scene = FaceFinder(rgba: pair, size:216)
+precondition(scene.find(near: [0.24,0.51])?.tiles == reference)
+precondition(scene.find(near: [0.74,0.49])?.tiles == yellowTiles)
+precondition(scene.find(near: [0.08,0.07]) == nil)
+func distraction(_ kind: Int, seed: Int) -> FaceFinder {
+    let size = 216
+    var pixels = [UInt8](repeating:255,count:size*size*4)
+    var noise = UInt64(seed)
+    for i in 0..<(size*size) {
+        let x = i%size, y = i/size
+        noise = noise &* 6364136223846793005 &+ 1442695040888963407
+        let random = Int(noise >> 56)
+        let value: Int
+        switch kind {
+        case 0: value = 108 + random / (seed + 1)
+        case 1: value = x % (seed+21) <= 3 ? 35 : 165
+        case 2: value = abs(x - 105) < 55 && abs(y - 109) < 55 ? 51 : 185
+        case 3: value = (x/32+y/32) % 2 == 0 ? 25:215
+        case 4: value = (x+y) % (seed+4) < 2 ? 30:155
+        default: value = (x/(seed+21)+y/(seed+21)) % 2 == 0 ? 172 : 138
+        }
+        for c in 0..<3 { pixels[4*i+c] = UInt8(clamping:value) }
+    }
+    return FaceFinder(rgba:pixels,size:size)
+}
+for kind in 0...5 {
+    for seed in [1,3,6,9,13,20] {
+        let image = distraction(kind, seed: seed)
+        precondition(image.find()?.reliable != true, "Background triggered auto capture")
+    }
+}
+print("Passed adjacent faces, missed tap and 36 negative image checks.")
+var duplicateScan = FaceScan()
+precondition(!duplicateScan.isDuplicate(reference))
+precondition(duplicateScan.record(reference))
+for rotated in rotations { precondition(duplicateScan.isDuplicate(rotated)) }
+precondition(!duplicateScan.isDuplicate(Array(repeating: .front, count: 9)))
+precondition(!duplicateScan.isDuplicate(yellowTiles))
+print("Passed rotated duplicate and changed face checks.")

@@ -1,51 +1,54 @@
 import SwiftUI
 
+/// Keep the sticker surfaces visible. The rings show the sampled colors,
+/// and the four short strokes outside the stickers follow the detected face.
 struct FaceOverlay: View {
-    var grid: FaceGrid
-    let colors: [Face]?
-    var adjusted: ((FaceGrid) -> Void)?
-    @Namespace private var space
+    let reading: FaceReading
+    var saved = false
+
+    var body: some View {
+        Canvas { context, size in
+            let width = size.width
+            let points = reading.grid.corners
+            var outline = Path()
+            for i in points.indices {
+                let a = points[(i+1)%4] - points[i]
+                let b = points[(i+3)%4] - points[i]
+                let corner = points[i] - (a+b)*0.23
+                func pixel(_ p: SamplePoint) -> CGPoint { CGPoint(x: p.x*width, y: p.y*width) }
+                outline.move(to: pixel(corner + a*0.16))
+                outline.addQuadCurve(to: pixel(corner + b*0.16), control: pixel(corner))
+            }
+            let style = StrokeStyle(lineWidth: 3, lineCap: .round)
+            context.stroke(outline, with: .color(.black.opacity(0.4)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            context.stroke(outline, with: .color(saved ? .green : .white), style: style)
+            let radius = min(10, max(4, (length(points[1] - points[0]) * width) * 0.075))
+            for (i, p) in reading.grid.centers.enumerated() {
+                let dot = Path(ellipseIn: CGRect(x: p.x*width-radius, y: p.y*width-radius,
+                                                 width: 2*radius, height: 2*radius))
+                context.fill(dot, with: .color(reading.tiles[i].color))
+                context.stroke(dot, with: .color(.black.opacity(0.35)), lineWidth: 3.5)
+                context.stroke(dot, with: .color(.white), lineWidth: 1.75)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func length(_ vector: SamplePoint) -> Double { hypot(vector.x, vector.y) }
+}
+
+struct ScanTarget: View {
+    let point: SamplePoint
 
     var body: some View {
         GeometryReader { geo in
-            let size = geo.size.width
-            Canvas { context, _ in
-                let points = grid.centers.map { CGPoint(x: $0.x * size, y: $0.y * size) }
-                var lines = Path()
-                for i in 0...2 {
-                    lines.move(to: points[i])
-                    lines.addLine(to: points[6+i])
-                    lines.move(to: points[i*3])
-                    lines.addLine(to: points[i*3+2])
-                }
-                context.stroke(lines, with: .color(.black.opacity(0.32)), lineWidth: 3)
-                context.stroke(lines, with: .color(.white.opacity(0.85)), lineWidth: 1.5)
-                for (i,p) in points.enumerated() {
-                    let dot = Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12))
-                    context.fill(dot, with: .color(colors?[i].color ?? .white))
-                    context.stroke(dot, with: .color(.white), lineWidth: 2)
-                }
-            }.allowsHitTesting(false)
-            if let adjusted {
-                ForEach(0..<4, id: \.self) { i in
-                    let p = grid.corners[i]
-                    Circle().strokeBorder(.white, lineWidth: 3)
-                        .background(Color.accent.opacity(0.35), in: Circle())
-                        .shadow(radius: 3)
-                        .frame(width: 25,height: 25)
-                        .frame(width: 44,height: 44)
-                        .contentShape(Circle())
-                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(space))
-                            .onChanged { value in
-                                var next = grid
-                                let x = max(0.01, min(0.99, value.location.x/size))
-                                let y = max(0.01, min(0.99, value.location.y/size))
-                                next.corners[i] = SamplePoint(x,y)
-                                if next.usable { adjusted(next) }
-                            })
-                        .position(x: p.x * size, y: p.y * size)
-                }
-            }
-        }.coordinateSpace(name: space)
+            Circle().strokeBorder(.white, lineWidth: 2)
+                .shadow(color: .black.opacity(0.45), radius: 2)
+                .frame(width: 42, height: 42)
+                .position(x: point.x*geo.size.width, y: point.y*geo.size.height)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
