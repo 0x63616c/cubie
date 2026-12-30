@@ -38,7 +38,7 @@ struct FaceScan: Sendable {
         cube.tiles.replaceSubrange(face.indices, with: Self.clockwise(Array(cube.tiles[face.indices])))
     }
 
-    static func clockwise(_ face: [Face]) -> [Face] {
+    static func clockwise<T>(_ face: [T]) -> [T] {
         [6,3,0,7,4,1,8,5,2].map { face[$0] }
     }
 

@@ -10,8 +10,9 @@ struct HelpView: View {
                 if !notationOnly {
                     Section("Your cube") {
                         Text("Start with any face. Keep all nine stickers in view until its grid fills in.")
-                        Text("Turn the whole cube to show a new center. Any side can be on top. Keep the layers together.")
-                        Text("If the dots miss the stickers, tap the center sticker. In dim light, tap the lightning bolt.")
+                        Text("Turn the whole cube without twisting a layer. Cubie uses the centers to identify faces, so any side can be on top.")
+                        Text("If two arrangements fit, hold the colors shown in front and on top. Tap the grid that matches.")
+                        Text("Tap the center sticker if the dots miss. Use the lightning bolt in dim light. Tilt the cube slightly to avoid glare.")
                         Text("Use the shutter or choose up to six pictures from Photos, one per face.")
                         Text("Tap a scanned face to edit it. Choose a color, then tap the sticker to change it.")
                     }

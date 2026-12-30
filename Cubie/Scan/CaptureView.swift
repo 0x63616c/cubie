@@ -38,9 +38,11 @@ struct CaptureView: View {
     @State private var showHelp = false
     @State private var task: Task<Void,Never>?
     @State private var reading: FaceReading?
+    @State private var liveFrame: FaceReading?
     @State private var hold = SteadyFace()
     @State private var progress = 0.0
     @State private var captureCount = 0
+    @State private var showSaved = false
     @State private var lastSaved: Face?
     @State private var duplicate: Face?
 
@@ -57,7 +59,7 @@ struct CaptureView: View {
         mode == .camera && !showHelp && !picking && scenePhase == .active && selection.isEmpty && queue.isEmpty
     }
     private var center: Face? {
-        guard let reading, reading.reliable else { return nil }
+        guard let reading, reading.reliable || (automatic && hold.progress > 0) else { return nil }
         return reading.tiles[4]
     }
     private var focused: Face? {
@@ -133,6 +135,12 @@ struct CaptureView: View {
             guard needsCamera, cameraReady, center == nil, !busy else { return }
             try? await Task.sleep(for: .seconds(2.5))
             if !Task.isCancelled { showTapHint = true }
+        }
+        .task(id: captureCount) {
+            showSaved = captureCount > 0 && mode == .camera
+            guard showSaved else { return }
+            try? await Task.sleep(for: .milliseconds(480))
+            if !Task.isCancelled { showSaved = false }
         }
         .task(id: lightUnavailable) {
             guard lightUnavailable else { return }
@@ -275,8 +283,8 @@ struct CaptureView: View {
                 Color.black
                 if cameraReady {
                     GeometryReader { geo in
-                        Viewfinder(camera: camera) { result in
-                            Task { @MainActor in observe(result) }
+                        Viewfinder(camera: camera) { result, time in
+                            Task { @MainActor in observe(result, at: time) }
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { location in
@@ -398,6 +406,9 @@ struct CaptureView: View {
                 if let replacing { return "Find the \(replacing.colorName.lowercased()) center to replace this face." }
                 return "\(center.colorName) saved"
             }
+            if automatic && hold.needsHelp {
+                return torch ? "Tilt slightly to reduce glare." : "Tap the shutter to take a photo."
+            }
             return automatic ? "Hold steady" : "Tap the shutter"
         }
         if target != nil { return "Hold steady" }
@@ -473,13 +484,21 @@ struct CaptureView: View {
                     Image(systemName: "photo.on.rectangle").font(.system(size: 23)).frame(width: 48, height: 48)
                 }.accessibilityLabel("Choose photos")
                 Spacer()
+                let success = showSaved && progress == 0 && target == nil
                 Button(action: shutter) {
-                    Circle().fill(Color.accent).padding(6)
+                    Circle().fill(success ? Color.green : Color.accent).padding(6)
                         .overlay(Circle().strokeBorder(Color.link.opacity(0.3), lineWidth: 3))
-                        .overlay(Circle().trim(from: 0, to: progress).stroke(Color.link, lineWidth: 4).rotationEffect(.degrees(-90)))
+                        .overlay(Circle().trim(from: 0, to: success ? 1 : progress)
+                            .stroke(success ? Color.green : Color.link, lineWidth: 4)
+                            .rotationEffect(.degrees(-90)))
+                        .overlay {
+                            if success {
+                                Image(systemName: "checkmark").font(.title2.bold()).foregroundStyle(.white)
+                            }
+                        }
                         .frame(width: 68, height: 68)
-                        .animation(reduce ? nil : .linear(duration: 0.11), value: progress)
-                }.disabled(!cameraReady).accessibilityLabel("Capture face")
+                        .animation(reduce || progress == 0 ? nil : .linear(duration: 0.09), value: progress)
+                }.disabled(!cameraReady || switchingLight).accessibilityLabel("Capture face")
                 Spacer()
                 if replacing != nil {
                     Button("Cancel") { resumeScan() }.frame(minHeight: 48)
@@ -582,20 +601,23 @@ struct CaptureView: View {
         targetTask?.cancel()
         target = nil
         reading = nil
+        liveFrame = nil
         progress = 0
         hold = SteadyFace()
     }
 
-    private func observe(_ result: FaceReading?) {
+    private func observe(_ result: FaceReading?, at time: Double) {
         guard needsCamera, !busy, !switchingLight, error == nil else { return }
-        reading = result
-        guard automatic, let center, scan.accepts(center, replacing: replacing) else {
-            hold = SteadyFace()
+        liveFrame = result
+        guard automatic else { reading = result; return }
+        let agreed = hold.observe(result, at: time)
+        reading = hold.preview
+        guard let center, scan.accepts(center, replacing: replacing) else {
             progress = 0
             return
         }
-        progress = hold.progress(result, expected: center, at: ProcessInfo.processInfo.systemUptime)
-        if progress >= 1, let result { save(result.tiles) }
+        progress = hold.progress
+        if let agreed { save(agreed) }
     }
 
     private func retake() {
@@ -607,7 +629,9 @@ struct CaptureView: View {
     }
 
     private func shutter() {
-        if let reading, reading.reliable {
+        // A preview can persist through a missed frame. The shutter must
+        // always use a fresh reading or request a full-resolution photo.
+        if let reading = liveFrame, reading.reliable {
             if scan.accepts(reading.tiles[4], replacing: replacing) { save(reading.tiles) }
             else { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
             return

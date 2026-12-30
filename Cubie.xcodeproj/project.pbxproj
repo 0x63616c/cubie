@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		023AC3168C69B9862BC3793F /* SteadyFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4536EF4826FF11623950619F /* SteadyFace.swift */; };
 		065AA7703CC95FC36545A7A3 /* ColorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B719A7CF87AA69762CDD6284 /* ColorReader.swift */; };
 		0F43CFDB0B6D334997000DFA /* ScanArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980F9CA1D9B8DC32C018BD1A /* ScanArtwork.swift */; };
 		3841AD78D00DEB41D2FB70DB /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F71D3AAB2C71D57BFA2C84 /* CaptureView.swift */; };
@@ -35,6 +36,7 @@
 		2E993B49DFB5EB6E39261E9C /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
 		2F7A9CFE68C34CB67AFF9DC7 /* Cube.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cube.swift; sourceTree = "<group>"; };
 		3225874F675C3AEBCE313986 /* Cubie.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Cubie.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4536EF4826FF11623950619F /* SteadyFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteadyFace.swift; sourceTree = "<group>"; };
 		47774AACDE9C41420F7E1285 /* CubieApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubieApp.swift; sourceTree = "<group>"; };
 		522832AA8B0DD33B2471B34A /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		5BD1AD609FC08E3AC50D6F64 /* FaceOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceOverlay.swift; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 				1D5B69F6E537952BD2875EC0 /* FaceScan.swift */,
 				A407C7260517B65C459CF916 /* Patterns.swift */,
 				0ED530E5E4E96F17769BBA51 /* SeamFinder.swift */,
+				4536EF4826FF11623950619F /* SteadyFace.swift */,
 				6A5FD14718575AE3CD6DC98E /* TwoPhase.swift */,
 			);
 			path = Core;
@@ -202,6 +205,7 @@
 				0F43CFDB0B6D334997000DFA /* ScanArtwork.swift in Sources */,
 				D6085373C12629F644CAB9C2 /* SeamFinder.swift in Sources */,
 				FED5A6ABA2854C58B0C33AC6 /* SettingsView.swift in Sources */,
+				023AC3168C69B9862BC3793F /* SteadyFace.swift in Sources */,
 				D30436F220BF83EA176259FE /* TwoPhase.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -243,7 +247,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -352,7 +356,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 6;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

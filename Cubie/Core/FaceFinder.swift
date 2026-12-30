@@ -37,21 +37,29 @@ private extension SamplePoint {
 struct FaceReading: Sendable {
     let grid: FaceGrid
     let tiles: [Face]
-    let reliable: Bool
+    let confident: [Bool]
+    var gridReliable = true
 
-    // Near 45° either corner can become the grid origin from frame to frame.
-    // Rotate colors and corners together before resetting a steady hold.
-    func agrees(with other: FaceReading) -> Bool {
-        guard tiles[4] == other.tiles[4] else { return false }
-        var colors = tiles
-        var aligned = grid
+    var reliable: Bool { gridReliable && confident.allSatisfy { $0 } }
+    var trackable: Bool { gridReliable && confident[4] && confident.filter { $0 }.count >= 6 }
+
+    // A grid detected near a diagonal can change which corner is first.
+    // Align positions before comparing colors so glare can't choose the rotation.
+    func aligned(to reference: FaceReading) -> FaceReading? {
+        guard tiles[4] == reference.tiles[4] else { return nil }
+        let side = (reference.grid.corners[1] - reference.grid.corners[0]).magnitude
+        let tolerance = min(0.115, max(0.05, side*0.27))
+        var points = grid, colors = tiles, trusted = confident
         for _ in 0..<4 {
-            if colors == other.tiles && aligned.distance(to: other.grid) < 0.05 { return true }
+            if points.distance(to: reference.grid) <= tolerance {
+                return FaceReading(grid: points, tiles: colors, confident: trusted, gridReliable: gridReliable)
+            }
             colors = FaceScan.clockwise(colors)
-            let last = aligned.corners.removeLast()
-            aligned.corners.insert(last, at: 0)
+            trusted = FaceScan.clockwise(trusted)
+            let last = points.corners.removeLast()
+            points.corners.insert(last, at: 0)
         }
-        return false
+        return nil
     }
 }
 
@@ -127,10 +135,11 @@ struct FaceFinder {
         let patches = findPatches(near: hint).flatMap { hasStickerBoundaries($0) ? $0 : nil }
         if let patches, patches.reliable { return patches }
         if let fit = SeamFinder(self).locate(near: hint) {
-            let read = sample(fit.grid)
-            let certain = fit.score >= (hint == nil ? 0.71 : 0.59) && read.reliable
-            if hasStickerBoundaries(read) && (certain || patches == nil) {
-                return FaceReading(grid: fit.grid, tiles: read.tiles, reliable: certain)
+            var read = sample(fit.grid)
+            read.gridReliable = fit.score >= (hint == nil ? 0.71 : 0.59)
+            if hasStickerBoundaries(read) && (read.reliable || patches == nil ||
+                (read.trackable && patches?.trackable != true)) {
+                return read
             }
         }
         return patches
@@ -237,63 +246,53 @@ struct FaceFinder {
             }
         }
         guard let grid = bestGrid else { return nil }
-        let read = sample(grid)
-        return FaceReading(grid: grid, tiles: read.tiles, reliable: bestCount >= 8 && read.reliable)
+        var read = sample(grid)
+        read.gridReliable = bestCount >= 8
+        return read
     }
 
     func sample(_ grid: FaceGrid) -> FaceReading {
-        let step = (grid.corners[1] - grid.corners[0]).magnitude * 0.5
-        let height = (grid.corners[3] - grid.corners[0]).magnitude * 0.5
-        let spacing = min(step, height) * Double(size)
-        var confident = true
-        let tiles = grid.centers.enumerated().map { index, point -> Face in
-            // A printed logo often covers the center cap. Sample a ring inside
-            // that sticker, leaving the other eight small patches unchanged.
-            let isCenter = index == 4 && spacing >= 9
-            let radius = max(1, Int(isCenter ? spacing * 0.31 : step * Double(size) * 0.16))
-            let inner = Int(spacing * 0.15)
+        let points = grid.centers
+        var tiles: [Face] = [], confident: [Bool] = []
+        for (index, point) in points.enumerated() {
+            // Sample a disk inside each sticker, using local spacing for
+            // perspective. The larger area reaches past small specular spots.
+            let neighbors = [index%3 == 0 ? index+1 : index-1, index < 3 ? index+3 : index-3]
+            let spacing = neighbors.map { (points[$0]-point).magnitude }.min()! * Double(size)
+            let radius = max(1, Int(spacing * (index == 4 ? 0.35 : 0.30)))
+            let inner = index == 4 && spacing >= 9 ? Int(spacing * 0.16) : 0
             let x = min(size-1, max(0, Int(point.x * Double(size))))
             let y = min(size-1, max(0, Int(point.y * Double(size))))
-            var counts = [Int](repeating: 0, count: 6)
-            var total = 0
+            var reader = ColorReader()
             for r in max(0,y-radius)...min(size-1,y+radius) {
                 for c in max(0,x-radius)...min(size-1,x+radius) {
-                    if isCenter {
-                        let distance = (r-y)*(r-y) + (c-x)*(c-x)
-                        if distance < inner*inner || distance > radius*radius { continue }
-                    }
-                    let color = rgb(r*size+c)
-                    total += 1
-                    if color.max() < 45 { continue }
-                    counts[ColorReader.classify(color).rawValue] += 1
+                    let distance = (r-y)*(r-y) + (c-x)*(c-x)
+                    guard distance >= inner*inner, distance <= radius*radius else { continue }
+                    reader.add(rgb(r*size+c))
                 }
             }
-            let choice = counts.indices.max { counts[$0] < counts[$1] }!
-            if total == 0 || counts[choice]*10 < total*7 { confident = false }
-            return Face(rawValue: choice)!
+            var result = reader.result
+            if reader.mostlyReflection && result.color == .down {
+                // A large highlight can cover the entire disk. Look in the
+                // four corners of the sticker, oriented with the detected
+                // lattice so these samples stay away from neighboring tiles.
+                let row = index/3*3, col = index%3
+                let dx = (points[row+2] - points[row]) * 0.5
+                let dy = (points[col+6] - points[col]) * 0.5
+                var rim = ColorReader()
+                for u in -6...6 {
+                    for v in -6...6 where max(abs(u),abs(v)) >= 5 {
+                        let p = point + (dx*Double(u) + dy*Double(v))*0.058
+                        let x = Int((p.x*Double(size)).rounded()), y = Int((p.y*Double(size)).rounded())
+                        if (0..<size).contains(x), (0..<size).contains(y) { rim.add(rgb(y*size+x)) }
+                    }
+                }
+                let outside = rim.result
+                if outside.confident { result = outside }
+            }
+            tiles.append(result.color)
+            confident.append(result.confident)
         }
-        return FaceReading(grid: grid, tiles: tiles, reliable: confident)
-    }
-}
-
-/// Require agreement in position and color across a brief, continuous hold.
-struct SteadyFace {
-    private var last: FaceReading?
-    private var began = 0.0
-    private var previous = 0.0
-
-    mutating func progress(_ reading: FaceReading?, expected: Face, at time: Double) -> Double {
-        guard let reading, reading.reliable, reading.tiles[4] == expected else {
-            last = nil
-            return 0
-        }
-        if let last, time - previous < 0.45, last.agrees(with: reading) {
-            previous = time
-            return min(1, (time - began) / 0.62)
-        }
-        last = reading
-        began = time
-        previous = time
-        return 0
+        return FaceReading(grid: grid, tiles: tiles, confident: confident)
     }
 }

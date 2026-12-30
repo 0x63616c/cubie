@@ -10,11 +10,11 @@ Cubie is a native iPhone app that scans a 3×3 cube and animates the solution on
 ## Scan a cube
 
 1. Tap **Scan cube**. Hold any face steady with all nine stickers visible.
-2. When the grid fills in, turn the whole cube to show a new center. Keep the layers together. Any side can be on top. Cubie skips faces it has already saved.
+2. When the green checkmark appears, turn the whole cube to show a new center. Keep the layers together. Any side can be on top. Cubie skips faces it has already saved.
 3. After all six faces, compare the 3D preview with your cube. If more than one arrangement fits, hold the indicated colors in front and on top, then tap the matching grid.
 4. Tap **Solve cube**. Start with yellow up and blue facing you. Play the solution or use the arrows to step through it. Tap a move to jump to the position just before that turn.
 
-If the dots miss the stickers, **tap the center sticker** in the viewfinder or photo. Cubie will look for the grid around that point. In dim light, tap the lightning bolt to turn the camera light on or off. It switches off when you leave the camera.
+If the dots miss the stickers, **tap the center sticker** in the viewfinder or photo. Cubie will look for the grid around that point. In dim light, tap the lightning bolt to turn the camera light on or off. It switches off when you leave the camera. If a sticker is completely washed out, tilt the cube slightly to move the reflection.
 
 You can also tap the shutter or import up to six pictures at once from Photos, one per face. If the app can’t read all nine stickers, try a clearer photo.
 
@@ -54,13 +54,14 @@ The Xcode project is checked in. If you change the project structure, update [pr
 
 ## Test
 
-Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. The suite includes 36 faint-seam images, 36 non-cube backgrounds, tap selection between two faces and a synthetic frame sequence through playback.
+Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. The suite includes 36 faint-seam images, 36 non-cube backgrounds, 220 simulated glare frames, interrupted captures, tap selection between two faces and a synthetic frame sequence through playback.
 
 For a device check, scan a known scramble in a different order each time. Hold a face in view for an extra second to check that it counts once. Compare the preview with the cube and play the returned moves. Test folding during review and playback to check that the current face and move are preserved.
 
 ## Implementation
 
-- [FaceFinder](Cubie/Core/FaceFinder.swift) groups sticker pixels and fits a 3×3 grid at the observed position, tilt and scale. It checks for agreement across live frames before accepting a face.
+- [FaceFinder](Cubie/Core/FaceFinder.swift) groups sticker pixels and fits a 3×3 grid at the observed position, tilt and scale.
+- [SteadyFace](Cubie/Core/SteadyFace.swift) aligns recent readings by their grid positions. It waits for at least three agreeing votes per sticker, tolerating brief gaps without adding votes for missing images.
 - [SeamFinder](Cubie/Core/SeamFinder.swift) looks for pairs of grid lines when same-colored stickers merge. It scores candidate grids against the local contrast of the seams and sticker interiors.
 - [FaceScan](Cubie/Core/FaceScan.swift) groups faces by center color and checks candidate rotations against the legal edges, corners and permutations of a physical cube.
 - [Cube](Cubie/Core/Cube.swift) represents each sticker by its location and outward normal. The solver and [renderer](Cubie/Views/CubeRenderer.swift) share that coordinate system.

@@ -121,12 +121,13 @@ let blank = FaceFinder(rgba: [UInt8](repeating: 156, count: 120*120*4), size: 12
 precondition(blank.find() == nil)
 let found = fixture(layout, center: [78,118], step: 30, angle: 0.28).find()!
 var hold = SteadyFace()
-precondition(hold.progress(found, expected: .front, at: 0) == 0)
-precondition(hold.progress(found, expected: .back, at: 0.15) == 0)
-precondition(hold.progress(found, expected: .back, at: 0.45) < 1)
-precondition(hold.progress(found, expected: .back, at: 0.8) == 1)
-precondition(hold.progress(nil, expected: .back, at: 0.9) == 0)
-precondition(hold.progress(found, expected: .back, at: 1.0) == 0)
+precondition(hold.observe(found, at: 0) == nil)
+precondition(hold.observe(found, at: 0.12) == nil)
+let beforeMiss = hold.progress
+precondition(hold.observe(nil, at: 0.24) == nil && hold.progress == beforeMiss)
+precondition(hold.observe(found, at: 0.36) == layout)
+precondition(hold.observe(nil, at: 1.0) == nil && hold.progress == 0 && hold.preview == nil)
+precondition(hold.observe(found, at: 1.1) == nil)
 print("Passed 54 offset, tilted and rotated scans, plus empty frame and steady capture checks.")
 
 // The same physical cube photographed in arbitrary order and with an
@@ -178,13 +179,14 @@ for (step, face) in sequence.enumerated() {
     let frame = fixture(Array(expected.tiles[face.indices]), center: [109,99], step: 37, angle: angle)
     guard let read = frame.find(), read.reliable, read.tiles[4] == face else { fatalError("Missed \(face)") }
     let now = Double(step) * 2
-    precondition(timer.progress(nil, expected: face, at: now) == 0)
-    for tick in 1...6 {
-        let progress = timer.progress(read, expected: face, at: now + Double(tick) * 0.13)
-        if tick == 6 {
-            precondition(progress == 1)
-            precondition(session.record(read.tiles) == (step != 2))
-        } else { precondition(progress < 1) }
+    precondition(timer.observe(nil, at: now) == nil && timer.progress == 0)
+    for tick in 1...5 {
+        let frame = tick.isMultiple(of: 2) ? nil : read
+        let colors = timer.observe(frame, at: now + Double(tick) * 0.13)
+        if tick == 5 {
+            guard let colors else { fatalError("Missed face after brief gaps") }
+            precondition(session.record(colors) == (step != 2))
+        } else { precondition(colors == nil) }
     }
 }
 guard case let .ready(assembled) = session.review(), assembled == expected else { fatalError("Incorrect grip") }
@@ -204,13 +206,12 @@ for spacing in [22.0, 28.0, 37.0, 42.0] {
 }
 let diagonal = fixture(reference, center: [105,110], step: 38, angle: .pi/4).find()!
 let shifted = FaceGrid(corners: [diagonal.grid.corners[3]] + diagonal.grid.corners.prefix(3))
-let relabeled = FaceReading(grid: shifted, tiles: FaceScan.clockwise(diagonal.tiles), reliable: true)
-precondition(diagonal.agrees(with: relabeled))
-precondition(!diagonal.agrees(with: FaceReading(grid: shifted, tiles: diagonal.tiles, reliable: true)))
+let relabeled = FaceReading(grid: shifted, tiles: FaceScan.clockwise(diagonal.tiles), confident: diagonal.confident)
+precondition(relabeled.aligned(to: diagonal)?.tiles == diagonal.tiles)
 var diagonalHold = SteadyFace()
-for i in 0...5 {
-    let fraction = diagonalHold.progress(i.isMultiple(of: 2) ? diagonal : relabeled, expected: .front, at: Double(i)*0.13)
-    precondition((fraction == 1) == (i == 5))
+for i in 0...2 {
+    let colors = diagonalHold.observe(i.isMultiple(of: 2) ? diagonal : relabeled, at: Double(i)*0.11)
+    precondition(colors == (i == 2 ? diagonal.tiles : nil))
 }
 print("Passed 288 angles and scales with a center logo, plus diagonal hold checks.")
 
@@ -316,3 +317,106 @@ for rotated in rotations { precondition(duplicateScan.isDuplicate(rotated)) }
 precondition(!duplicateScan.isDuplicate(Array(repeating: .front, count: 9)))
 precondition(!duplicateScan.isDuplicate(yellowTiles))
 print("Passed rotated duplicate and changed face checks.")
+
+// Brief detector losses, per-sticker glare and natural hand movement can
+// happen together. No individual frame in this sequence is fully reliable.
+func observation(_ tiles: [Face], ignoring index: Int? = nil, drift: Double = 0) -> FaceReading {
+    let grid = FaceGrid(corners: found.grid.corners.map { $0 + SamplePoint(drift, -drift/2) })
+    return FaceReading(grid: grid, tiles: tiles, confident: tiles.indices.map { $0 != index })
+}
+var interrupted = SteadyFace()
+for i in 0..<4 {
+    var noisy = layout
+    noisy[i] = .right
+    let sample = observation(noisy, ignoring: i, drift: i.isMultiple(of: 2) ? 0.03 : -0.03)
+    let colors = interrupted.observe(sample, at: Double(i)*0.24)
+    if i < 3 {
+        precondition(colors == nil)
+        let savedProgress = interrupted.progress
+        precondition(interrupted.observe(nil, at: Double(i)*0.24+0.12) == nil)
+        precondition(savedProgress > 0 && interrupted.progress == savedProgress)
+    } else { precondition(colors == layout) }
+}
+var badColor = layout
+badColor[1] = .down
+var votes = SteadyFace()
+for i in 0...3 {
+    let colors = votes.observe(observation(i == 1 ? badColor : layout), at: Double(i)*0.11)
+    precondition(colors == (i == 3 ? layout : nil))
+}
+var uncertain = SteadyFace()
+for i in 0..<19 {
+    let colors = uncertain.observe(observation(i.isMultiple(of: 2) ? layout : badColor), at: Double(i)*0.11)
+    precondition(colors == nil)
+}
+precondition(uncertain.needsHelp)
+var switched = SteadyFace()
+var other = layout
+other[4] = .front
+for (i,tiles) in [layout,layout,other,other,other].enumerated() {
+    let colors = switched.observe(observation(tiles), at: Double(i)*0.1)
+    precondition(colors == (i == 4 ? other : nil), "Mixed readings from different faces")
+}
+var flicker = SteadyFace()
+for (i,tiles) in [layout,other,layout,layout].enumerated() {
+    let colors = flicker.observe(observation(tiles), at: Double(i)*0.1)
+    precondition(colors == (i == 3 ? layout : nil))
+}
+var tooFast = SteadyFace()
+for i in 0..<3 { precondition(tooFast.observe(found, at: Double(i)*0.02) == nil) }
+precondition(tooFast.observe(found, at: 0.65) == nil)
+var weak = SteadyFace()
+var badGeometry = found
+badGeometry.gridReliable = false
+for i in 0..<8 { precondition(weak.observe(badGeometry, at: Double(i)*0.12) == nil) }
+print("Passed intermittent capture, color votes, center flicker, changed face, timing and geometry checks.")
+
+for color: SIMD3<Double> in [[255,255,209],[254,249,204],[230,222,171],[255,246,108]] {
+    precondition(ColorReader.classify(color) == .up)
+}
+for color: SIMD3<Double> in [[255,255,255],[254,250,237],[236,228,215],[193,180,163],[255,234,208]] {
+    precondition(ColorReader.classify(color) == .down)
+}
+for glare in [0,25,50,65,75] {
+    var yellow = ColorReader(), white = ColorReader()
+    for i in 0..<100 {
+        let reflection = SIMD3<Double>(255,254,250)
+        yellow.add(i < glare ? reflection : [254,235,64])
+        white.add(i < glare ? reflection : [233,225,210])
+    }
+    precondition(yellow.result == (.up,true) && white.result == (.down,true))
+}
+print("Passed washed yellow, warm white and partial flash highlight checks.")
+
+// A bright circular reflection follows hand motion across a yellow and a
+// white sticker. The camera must still return their distinct colors.
+func withFlash(_ image: FaceFinder, at p: SamplePoint, radius: Double) -> FaceFinder {
+    var bytes = image.rgba
+    for i in 0..<(image.size*image.size) {
+        let dx = Double(i%image.size) - p.x, dy = Double(i/image.size) - p.y
+        let falloff = (dx*dx+dy*dy) / (radius*radius)
+        guard falloff < 1.5 else { continue }
+        let reflection = min(1, (1.5-falloff)*1.5)
+        for c in 0..<3 {
+            let j = 4*i+c
+            bytes[j] = UInt8(clamping: Int(Double(bytes[j]) + reflection*287))
+        }
+    }
+    return FaceFinder(rgba: bytes, size: image.size)
+}
+
+let flashTiles: [Face] = [.left,.up,.front,.back,.up,.down,.right,.down,.front]
+let flashSource = fixture(flashTiles, center: [110,108], step: 45, angle: 0.12)
+let flashCenters = flashSource.find()!.grid.centers
+for radius in [7.0,9,11,13,15] {
+    for index in [1,4,5,7] {
+        for offset in [0.0,2,-2,4,-4,6,-6,8,-8,10,-10] {
+            let point = flashCenters[index]*216 + SamplePoint(offset,0)
+            let image = withFlash(flashSource, at: point, radius: radius)
+            guard let reading = image.find(), reading.reliable, reading.tiles == flashTiles else {
+                fatalError("Misread sticker \(index) under a moving highlight")
+            }
+        }
+    }
+}
+print("Passed 220 synthetic glare frames across yellow and white stickers.")

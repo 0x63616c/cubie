@@ -10,11 +10,12 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
     private let output = AVCapturePhotoOutput()
     private let frames = AVCaptureVideoDataOutput()
     private var receive: (@Sendable (Data?) -> Void)?
-    private var report: (@Sendable (FaceReading?) -> Void)?
+    private var report: (@Sendable (FaceReading?, Double) -> Void)?
     private var lastFrame = -Double.infinity
     private var angle: CGFloat = 90
     private var target: SamplePoint?
     private var targetDeadline = 0.0
+    private var previousBias: Float?
 
     static var hasTorch: Bool {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)?.hasTorch == true
@@ -33,12 +34,23 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
     private func configureTorch(_ enabled: Bool) -> Bool {
         guard let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
               device.hasTorch, !enabled || (session.isRunning && device.isTorchAvailable) else { return false }
-        if !enabled && device.torchMode == .off { return true }
+        if !enabled && device.torchMode == .off && previousBias == nil { return true }
         do {
             try device.lockForConfiguration()
             defer { device.unlockForConfiguration() }
-            if enabled { try device.setTorchModeOn(level: 0.3) }
-            else { device.torchMode = .off }
+            if enabled {
+                try device.setTorchModeOn(level: 0.12)
+                if previousBias == nil { previousBias = device.exposureTargetBias }
+                // Preserve highlight detail on glossy yellow and white caps.
+                let bias = max(device.minExposureTargetBias, min(-0.5, device.exposureTargetBias))
+                device.setExposureTargetBias(bias, completionHandler: nil)
+            } else {
+                device.torchMode = .off
+                if let previousBias {
+                    device.setExposureTargetBias(previousBias, completionHandler: nil)
+                    self.previousBias = nil
+                }
+            }
             return true
         } catch { return false }
     }
@@ -84,7 +96,7 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
         }
     }
 
-    func align(to rotation: CGFloat, onFrame: @escaping @Sendable (FaceReading?) -> Void) {
+    func align(to rotation: CGFloat, onFrame: @escaping @Sendable (FaceReading?, Double) -> Void) {
         queue.async { [self] in
             if rotation != angle { target = nil }
             angle = rotation
@@ -107,7 +119,7 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        guard let report, time - lastFrame >= 0.115,
+        guard let report, time - lastFrame >= 0.095,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastFrame = time
         let size = 216
@@ -117,19 +129,28 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
         var pixels = [UInt8](repeating: 255, count: size*size*4)
         guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return }
         if let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) {
+            // Average four pixels per sample. Single-pixel downsampling
+            // makes narrow seams and specular highlights flicker as hands move.
+            let offsets = (0..<size).map { i in
+                ((4*i+1)*side/(4*size), (4*i+3)*side/(4*size))
+            }
+            let origin = (height-side)/2*stride + (width-side)/2*4
             for y in 0..<size {
-                let row = ((height-side)/2 + y*side/size)*stride
+                let top = origin + offsets[y].0*stride
+                let bottom = origin + offsets[y].1*stride
                 for x in 0..<size {
-                    let i = row + ((width-side)/2 + x*side/size)*4, j = 4*(y*size+x)
-                    pixels[j] = base[i+2]
-                    pixels[j+1] = base[i+1]
-                    pixels[j+2] = base[i]
+                    let left = offsets[x].0*4, right = offsets[x].1*4
+                    for channel in 0..<3 {
+                        let a = left+channel, b = right+channel
+                        let sum = Int(base[top+a]) + Int(base[top+b]) + Int(base[bottom+a]) + Int(base[bottom+b])
+                        pixels[4*(y*size+x)+2-channel] = UInt8((sum+2)/4)
+                    }
                 }
             }
         }
         CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
         if ProcessInfo.processInfo.systemUptime > targetDeadline { target = nil }
-        report(FaceFinder(rgba: pixels, size: size).find(near: target))
+        report(FaceFinder(rgba: pixels, size: size).find(near: target), time)
     }
 
     func capture(_ handler: @escaping @Sendable (Data?) -> Void) {
@@ -155,7 +176,7 @@ final class PhotoCamera: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideo
 
 struct Viewfinder: UIViewRepresentable {
     let camera: PhotoCamera
-    let onFrame: @Sendable (FaceReading?) -> Void
+    let onFrame: @Sendable (FaceReading?, Double) -> Void
 
     final class Preview: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
