@@ -32,6 +32,7 @@ struct SeamFinder {
     private let size: Int
     private let contrast: [Double]
     private let edges: [Edge]
+    private let rgba: [UInt8]
 
     init(_ frame: FaceFinder) {
         let n = frame.size
@@ -41,6 +42,7 @@ struct SeamFinder {
         // Look for a narrow dark valley or a change of pigment. Normalize
         // locally so a seam in shadow can compete with a bright background.
         let image = frame.rgba
+        rgba = image
         let r = max(2, n/90)
         for y in r..<(n-r) {
             for x in r..<(n-r) {
@@ -120,6 +122,34 @@ struct SeamFinder {
         return contrast[y*size+x]
     }
 
+    // On a light plastic cube the four interior joints form a distinctive
+    // square of small dark gaps. Favor grids with gaps at those intersections,
+    // especially if a bright seam or the background suggests an extra row.
+    private func junctionSupport(_ lattice: Lattice) -> Double {
+        func light(_ p: SamplePoint) -> Double {
+            let x = Int(p.x.rounded()), y = Int(p.y.rounded())
+            let i = 4*(y*size+x)
+            return Double(max(rgba[i],rgba[i+1],rgba[i+2]))
+        }
+        var support = 0.0
+        for x in [-0.5,0.5] {
+            for y in [-0.5,0.5] {
+                let intersection = lattice.at(x,y)
+                let dx = lattice.column * 0.085, dy = lattice.row * 0.085
+                var minimum = 255.0
+                for a in -1...1 {
+                    for b in -1...1 {
+                        minimum = min(minimum, light(intersection + dx*Double(a) + dy*Double(b)))
+                    }
+                }
+                let surrounding = (light(intersection + dx*3) + light(intersection - dx*3) +
+                                   light(intersection + dy*3) + light(intersection - dy*3))*0.25
+                support += min(1,max(0,(surrounding - minimum - 55)/80))
+            }
+        }
+        return support
+    }
+
     /// Test predicted seams against the sticker interiors on both axes.
     /// A single edge or outline can't by itself explain all twelve segments.
     private func score(_ lattice: Lattice) -> Double {
@@ -157,6 +187,7 @@ struct SeamFinder {
         let directions = stride(from: -60, through: 150, by: 3).map { axis($0, near: hint) }
         var best: Lattice?
         var quality = 0.0
+        var bestRank = 0.0
         for i in 5...35 {
             let x = directions[i]
             for j in (i+25)...(i+35) {
@@ -173,9 +204,12 @@ struct SeamFinder {
                         let height = (abs(lattice.column.y)+abs(lattice.row.y))*1.18
                         guard center.x >= extent, center.x < n-extent, center.y >= height, center.y < n-height else { continue }
                         let candidate = score(lattice)
-                        if candidate > quality {
+                        guard candidate > (point == nil ? 0.53 : 0.39), candidate+0.4 > bestRank else { continue }
+                        let rank = candidate + 0.1*junctionSupport(lattice)
+                        if rank > bestRank {
                             best = lattice
                             quality = candidate
+                            bestRank = rank
                         }
                     }
                 }

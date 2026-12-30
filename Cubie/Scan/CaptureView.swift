@@ -291,8 +291,10 @@ struct CaptureView: View {
                             guideCamera(at: SamplePoint(location.x,location.y) / geo.size.width)
                         }
                     }
-                    if let reading {
-                        FaceOverlay(reading: reading, saved: scan.saved.contains(reading.tiles[4]) && replacing == nil)
+                    if let overlay = hold.overlay {
+                        FaceOverlay(reading: overlay, saved: scan.saved.contains(overlay.tiles[4]) && replacing == nil)
+                            .animation(reduce ? nil : .linear(duration: 0.085), value: overlay.grid)
+                            .id(hold.trackID)
                     } else if let target {
                         ScanTarget(point: target)
                     }
@@ -422,6 +424,31 @@ struct CaptureView: View {
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder private var editActions: some View {
+        Button { retake() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: Self.cameraAvailable ? "camera" : "photo")
+                Text(scan.saved.contains(face) ? "Retake" : "Scan")
+            }
+        }
+        if let photo = photos[face] {
+            Button {
+                replacing = face
+                captured = photo.0
+                photoReading = photo.1
+                mode = .photo
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "photo")
+                    Text("View photo")
+                }
+            }
+        }
+        if !scan.saved.contains(face) {
+            Button("Cancel") { resumeScan() }
+        }
+    }
+
     @ViewBuilder private var controls: some View {
         switch mode {
         case .edit:
@@ -432,22 +459,13 @@ struct CaptureView: View {
             if manual {
                 hint("Pick a color, then tap the stickers.")
             } else {
-                HStack(spacing: 18) {
-                    Button { retake() } label: {
-                        Label(scan.saved.contains(face) ? "Retake" : "Scan", systemImage: Self.cameraAvailable ? "camera" : "photo")
-                    }
-                    if let photo = photos[face] {
-                        Button {
-                            replacing = face
-                            captured = photo.0
-                            photoReading = photo.1
-                            mode = .photo
-                        } label: { Label("View photo", systemImage: "photo") }
-                    }
-                    if !scan.saved.contains(face) {
-                        Button("Cancel") { resumeScan() }
-                    }
-                }.font(.subheadline.weight(.medium)).frame(minHeight: 42)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 26) { editActions }.fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: 4) { editActions }
+                }
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .buttonStyle(EditActionStyle())
             }
             let final = scan.remaining.allSatisfy { $0 == face }
             let action = manual ? (final ? "Solve cube" : "Next face") : (final ? "Check cube" : "Save face")
@@ -609,8 +627,8 @@ struct CaptureView: View {
     private func observe(_ result: FaceReading?, at time: Double) {
         guard needsCamera, !busy, !switchingLight, error == nil else { return }
         liveFrame = result
-        guard automatic else { reading = result; return }
         let agreed = hold.observe(result, at: time)
+        guard automatic else { reading = result; return }
         reading = hold.preview
         guard let center, scan.accepts(center, replacing: replacing) else {
             progress = 0
@@ -695,14 +713,23 @@ struct CaptureView: View {
         duplicate = nil
         review = nil
         captureCount += 1
-        resumeScan()
+        resumeScan(keepOverlay: mode == .camera && captured == nil)
     }
 
-    private func resumeScan() {
+    private func resumeScan(keepOverlay: Bool = false) {
         captured = nil
         photoReading = nil
         replacing = nil
-        resetTracking()
+        if keepOverlay {
+            // Keep the green check on the same grid while the user turns
+            // the cube. Saved centers can't trigger another capture.
+            progress = 0
+            targetTask?.cancel()
+            target = nil
+            camera.targetCenter(nil)
+        } else {
+            resetTracking()
+        }
         if !queue.isEmpty { loadNext() }
         else if let next = scan.remaining.first {
             face = next
@@ -742,5 +769,16 @@ struct CaptureView: View {
                 if !Task.isCancelled { open(plan) }
             } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+private struct EditActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minHeight: 44)
+            .foregroundStyle(Color.link)
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .contentShape(Rectangle())
     }
 }

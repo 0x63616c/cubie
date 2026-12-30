@@ -21,6 +21,7 @@
 		D6085373C12629F644CAB9C2 /* SeamFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ED530E5E4E96F17769BBA51 /* SeamFinder.swift */; };
 		D912F5B1BC0849FE70DA6178 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9E7F3ABDD54ED4D4F4537F6 /* Library.swift */; };
 		DB75A018158E2985A496B5FE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E103FC0FA1D27FF2A590F5EF /* Assets.xcassets */; };
+		E0E724E2793F689602409423 /* StickerVision.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDC6D78D8555F9C3A7D32E50 /* StickerVision.swift */; };
 		E2EEE56E23183A2C4720E7D3 /* Camera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522832AA8B0DD33B2471B34A /* Camera.swift */; };
 		F02935C9408CED299B88370F /* Reference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AFA9B3EED10ACFEEDC7D62E /* Reference.swift */; };
 		F4C08F6DA22634EA76773FB6 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E993B49DFB5EB6E39261E9C /* Player.swift */; };
@@ -51,6 +52,7 @@
 		E103FC0FA1D27FF2A590F5EF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E2A63D3294D7A12C40243A18 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EDA83DA8D827C6D2D13F5F1F /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		FDC6D78D8555F9C3A7D32E50 /* StickerVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerVision.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -96,6 +98,7 @@
 				A407C7260517B65C459CF916 /* Patterns.swift */,
 				0ED530E5E4E96F17769BBA51 /* SeamFinder.swift */,
 				4536EF4826FF11623950619F /* SteadyFace.swift */,
+				FDC6D78D8555F9C3A7D32E50 /* StickerVision.swift */,
 				6A5FD14718575AE3CD6DC98E /* TwoPhase.swift */,
 			);
 			path = Core;
@@ -206,6 +209,7 @@
 				D6085373C12629F644CAB9C2 /* SeamFinder.swift in Sources */,
 				FED5A6ABA2854C58B0C33AC6 /* SettingsView.swift in Sources */,
 				023AC3168C69B9862BC3793F /* SteadyFace.swift in Sources */,
+				E0E724E2793F689602409423 /* StickerVision.swift in Sources */,
 				D30436F220BF83EA176259FE /* TwoPhase.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -247,7 +251,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -356,7 +360,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

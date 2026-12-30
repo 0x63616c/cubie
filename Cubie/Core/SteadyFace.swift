@@ -13,6 +13,9 @@ struct SteadyFace {
     private(set) var progress = 0.0
     private(set) var preview: FaceReading?
     private(set) var needsHelp = false
+    private(set) var trackID = UUID()
+    // Avoid drawing a stray grid for a one-frame detection.
+    var overlay: FaceReading? { frames.count >= 2 ? preview : nil }
     private var began = 0.0
 
     mutating func observe(_ input: FaceReading?, at time: Double) -> [Face]? {
@@ -60,10 +63,17 @@ struct SteadyFace {
                 total += 1
             }
             let best = votes.indices.max { votes[$0] < votes[$1] }!
-            if votes[best] * 2 > total { colors[i] = Face(rawValue: best)! }
+            if votes[best] * 2 > total {
+                colors[i] = Face(rawValue: best)!
+            } else if let preview {
+                colors[i] = preview.tiles[i]
+            }
             resolved[i] = votes[best] >= 3 && votes[best] * 3 >= total * 2
         }
-        preview = FaceReading(grid: current.grid, tiles: colors, confident: resolved)
+        // Only the display is filtered. Never collect another color vote
+        // from a predicted or smoothed sticker position.
+        let visual = preview?.grid.following(current.grid) ?? current.grid
+        preview = FaceReading(grid: visual, tiles: colors, confident: resolved)
         if let first = frames.first, time - first.time >= 0.18, resolved.allSatisfy({ $0 }) {
             progress = 1
             return colors
@@ -79,5 +89,20 @@ struct SteadyFace {
             aligned.confident[i] && previous.confident[i] && aligned.tiles[i] != previous.tiles[i]
         }
         return changes.count <= 2 ? aligned : nil
+    }
+}
+
+extension FaceGrid {
+    /// Filter movement shared by the entire face separately from corner
+    /// shape changes. Tiny detector errors should not warp the 3×3 grid.
+    func following(_ next: FaceGrid) -> FaceGrid {
+        let changes = zip(next.corners, corners).map { $0 - $1 }
+        let shift = changes.reduce(SamplePoint.zero, +) / 4
+        let speed = hypot(shift.x, shift.y)
+        let translation = speed < 0.0025 ? SamplePoint.zero : shift * min(0.93, 0.18 + speed*17)
+        let shape = changes.map { $0 - shift }
+        let spread = shape.map { hypot($0.x,$0.y) }.max() ?? 0
+        let blend = spread < 0.003 ? 0 : min(0.84, 0.12 + 11*spread)
+        return FaceGrid(corners: corners.indices.map { corners[$0] + translation + shape[$0]*blend })
     }
 }

@@ -420,3 +420,82 @@ for radius in [7.0,9,11,13,15] {
     }
 }
 print("Passed 220 synthetic glare frames across yellow and white stickers.")
+
+// A logo can cover most of the center of a warm white cap. Verify the
+// orientation-aware rim sample without storing a user's photographs.
+let warmWhite = SIMD3<Double>(228, 198, 155)
+let warmYellow = SIMD3<Double>(240, 155, 12)
+let warmOrange = SIMD3<Double>(220, 65, 16)
+precondition(ColorReader.classify(warmWhite) == .down)
+precondition(ColorReader.classify(warmYellow) == .up)
+precondition(ColorReader.classify(warmOrange) == .left)
+let logoTiles: [Face] = [.front,.back,.left,.up,.down,.right,.up,.back,.front]
+let logoSource = fixture(logoTiles, center: [108,108], step: 45, angle: -0.15)
+var markedImage = logoSource.rgba
+for y in 92...124 {
+    for x in 92...124 {
+        let dx = abs(x-108), dy = abs(y-108)
+        let ink = dx+dy < 14 && (dx < 6 || dy < 7)
+        let color = ink ? SIMD3<Double>(27,21,15) : warmWhite
+        for c in 0..<3 { markedImage[4*(216*y+x)+c] = UInt8(color[c]) }
+    }
+}
+let printedFace = FaceFinder(rgba: markedImage, size:216).find()
+precondition(printedFace?.tiles == logoTiles && printedFace?.reliable == true)
+for face in [Face.back, .left, .up, .front, .right] {
+    var stickers = logoTiles
+    stickers[4] = face
+    let photo = fixture(stickers, center: [108,108], step:45, angle:-0.15)
+    let lit = withFlash(photo, at: [108,108], radius: 15)
+    let result = lit.find()
+    precondition(result?.tiles == stickers && result?.reliable == true, "Lost color under glare: \(face)")
+}
+let overexposed = withFlash(logoSource, at: [108,108], radius: 26)
+precondition(!overexposed.sample(logoSource.find()!.grid).confident[4])
+print("Passed warm colors, dark center logo, saturated-color glare and full clipping checks.")
+
+// Move a highlight over both a corner and the center until it obscures
+// nearly the entire sticker. An uncertain result is safer than a false vote.
+for face in Face.allCases {
+    var stickers = logoTiles
+    stickers[2] = face
+    stickers[4] = face
+    let image = fixture(stickers, center: [108,108], step:45, angle:-0.15)
+    let grid = image.find()!.grid
+    for index in [2,4] {
+        let center = grid.centers[index] * 216
+        for radius in [8.0,11,13,14,15,16,17,18,19,20,21,22,23,24] {
+            for offset in [-5.0,-2,0,2,5,9] {
+                let lit = withFlash(image, at: center + SamplePoint(offset,0), radius:radius)
+                let result = lit.sample(grid)
+                if result.confident[index] {
+                    precondition(result.tiles[index] == face, "Glare caused a false color vote")
+                } else {
+                    precondition(radius > 11, "Lost a sticker under a small reflection")
+                }
+            }
+        }
+    }
+}
+print("Passed 1,008 moving highlights across all six colors.")
+
+var drift = SteadyFace()
+var variation = 0.0
+for i in 0..<30 {
+    let noisy = observation(layout, drift: i.isMultiple(of: 2) ? 0.007 : -0.007)
+    _ = drift.observe(noisy, at: Double(i)*0.11)
+    if i == 0 { precondition(drift.overlay == nil) }
+    if i >= 10 { variation = max(variation, drift.overlay!.grid.distance(to: found.grid)) }
+}
+precondition(variation < 0.003, "Display should damp hand tremor")
+let locked = drift.overlay!.grid
+let track = drift.trackID
+_ = drift.observe(observation(layout, drift: 0.17), at:3.3)
+precondition(drift.overlay?.grid == locked && drift.trackID == track)
+_ = drift.observe(found,at:3.41)
+precondition(drift.trackID == track)
+_ = drift.observe(observation(layout, drift: 0.05), at:3.52)
+precondition(drift.overlay!.grid.corners[0].x > found.grid.corners[0].x + 0.035)
+_ = drift.observe(nil, at:4.2)
+precondition(drift.overlay == nil)
+print("Passed overlay jitter, outlier, movement and release checks.")

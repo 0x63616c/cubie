@@ -69,7 +69,7 @@ struct FaceFinder {
     let rgba: [UInt8]
     let size: Int
 
-    private struct Patch {
+    struct Patch {
         var center: SamplePoint
         var side: Double
     }
@@ -132,6 +132,8 @@ struct FaceFinder {
 
     func find(near hint: SamplePoint? = nil) -> FaceReading? {
         guard size >= 24 else { return nil }
+        let vision = findPatches(near: hint, regions: visionPatches()).flatMap { hasStickerBoundaries($0) ? $0 : nil }
+        if let vision, vision.reliable { return vision }
         let patches = findPatches(near: hint).flatMap { hasStickerBoundaries($0) ? $0 : nil }
         if let patches, patches.reliable { return patches }
         if let fit = SeamFinder(self).locate(near: hint) {
@@ -142,18 +144,18 @@ struct FaceFinder {
                 return read
             }
         }
-        return patches
+        return patches ?? vision
     }
 
-    /// A patterned wall can have equally spaced edges. Two stickers of the
-    /// same color should have a narrow seam that is darker than *both* sides.
+    /// Look for a narrow seam between stickers of the same color. A
+    /// white plastic frame can be much brighter than the sticker on either side.
     /// Measure five parallel profiles across each of the twelve boundaries.
     private func hasStickerBoundaries(_ read: FaceReading) -> Bool {
         let points = read.grid.centers.map { $0 * Double(size) }
-        func brightness(_ position: SamplePoint) -> Double {
+        func pixel(_ position: SamplePoint) -> SIMD3<Double> {
             let x = min(size-1, max(0, Int(position.x.rounded())))
             let y = min(size-1, max(0, Int(position.y.rounded())))
-            return rgb(y*size+x).max()
+            return rgb(y*size+x)
         }
         var matched = 0
         for direction in [1,3] {
@@ -173,13 +175,15 @@ struct FaceFinder {
                 var votes = [Int](repeating: 0, count: 7)
                 for t in [-0.28,-0.14,0,0.14,0.28] {
                     let p = middle + line*t
-                    let left = brightness(p-step*0.24), right = brightness(p+step*0.24)
-                    let ramp = abs(left-brightness(p-step*0.36)) + abs(right-brightness(p+step*0.36))
-                    let low = min(left,right)
+                    let left = pixel(p-step*0.24), right = pixel(p+step*0.24)
+                    let ramp = abs(left.max()-pixel(p-step*0.36).max()) + abs(right.max()-pixel(p+step*0.36).max())
+                    let low = min(left.max(),right.max())
                     guard low >= 42, ramp < low*0.24 else { continue }
                     let threshold = low - max(6, 0.064*low + 0.5*ramp)
                     for offset in -3...3 {
-                        if brightness(p+step*(Double(offset)*0.043)) < threshold { votes[offset+3] += 1 }
+                        let seam = pixel(p+step*(Double(offset)*0.043))
+                        let bright = min((seam-left).max(), (seam-right).max()) > 40 + ramp
+                        if seam.max() < threshold || bright { votes[offset+3] += 1 }
                     }
                 }
                 if votes.contains(where: { $0 >= 3 }) { support += 1 }
@@ -193,8 +197,8 @@ struct FaceFinder {
     /// Try adjacent right/down vectors, then choose the 3×3 window with the
     /// most matching sticker centers. Iterating local triples tolerates missing
     /// components caused by logos, highlights or hands near the edge.
-    private func findPatches(near hint: SamplePoint?) -> FaceReading? {
-        let regions = patches()
+    private func findPatches(near hint: SamplePoint?, regions supplied: [Patch]? = nil) -> FaceReading? {
+        let regions = supplied ?? patches()
         guard regions.count >= 6 else { return nil }
         var bestScore = 5.4
         var bestGrid: FaceGrid?
@@ -272,10 +276,9 @@ struct FaceFinder {
                 }
             }
             var result = reader.result
-            if reader.mostlyReflection && result.color == .down {
-                // A large highlight can cover the entire disk. Look in the
-                // four corners of the sticker, oriented with the detected
-                // lattice so these samples stay away from neighboring tiles.
+            if index == 4 || result.color == .down || !result.confident {
+                // Check the perimeter separately: a logo can cover the middle,
+                // and a diffuse reflection can look white without clipping.
                 let row = index/3*3, col = index%3
                 let dx = (points[row+2] - points[row]) * 0.5
                 let dy = (points[col+6] - points[col]) * 0.5
@@ -288,7 +291,24 @@ struct FaceFinder {
                     }
                 }
                 let outside = rim.result
-                if outside.confident { result = outside }
+                if index == 4 && reader.darkPrint && outside.confident {
+                    result = outside
+                } else if result.color == .down && rim.hasPigment {
+                    if let pigment = rim.rimPigment, reader.mostlyReflection || outside.confident {
+                        result = (pigment, true)
+                    } else {
+                        result.confident = false
+                    }
+                } else if !result.confident && outside.confident &&
+                          (outside.color == result.color || reader.mostlyReflection) {
+                    result = outside
+                }
+                // Even a partially clipped rim can be the tail of a larger
+                // reflection. Don't vote for white without some white plastic
+                // or sticker surface visible outside the highlight.
+                if result.color == .down && reader.blownOut && !rim.hasWhiteSurface {
+                    result.confident = false
+                }
             }
             tiles.append(result.color)
             confident.append(result.confident)

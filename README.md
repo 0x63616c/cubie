@@ -54,14 +54,17 @@ The Xcode project is checked in. If you change the project structure, update [pr
 
 ## Test
 
-Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. The suite includes 36 faint-seam images, 36 non-cube backgrounds, 220 simulated glare frames, interrupted captures, tap selection between two faces and a synthetic frame sequence through playback.
+Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases and 200 cubes with independently rotated faces.
+
+Scanner tests cover 54 synthetic faces, 288 combinations of angle and scale, 36 faint-seam images and 36 non-cube backgrounds. They check 220 glare frames on yellow and white stickers and 1,008 moving reflections across all six colors. Additional checks cover warm lighting, dark center logos, overlay jitter, interrupted captures, tap selection between two faces and a synthetic scan through playback.
 
 For a device check, scan a known scramble in a different order each time. Hold a face in view for an extra second to check that it counts once. Compare the preview with the cube and play the returned moves. Test folding during review and playback to check that the current face and move are preserved.
 
 ## Implementation
 
-- [FaceFinder](Cubie/Core/FaceFinder.swift) groups sticker pixels and fits a 3×3 grid at the observed position, tilt and scale.
-- [SteadyFace](Cubie/Core/SteadyFace.swift) aligns recent readings by their grid positions. It waits for at least three agreeing votes per sticker, tolerating brief gaps without adding votes for missing images.
+- [StickerVision](Cubie/Core/StickerVision.swift) uses [Apple Vision](https://developer.apple.com/documentation/vision/vndetectrectanglesrequest) on the device to find individual stickers. [FaceFinder](Cubie/Core/FaceFinder.swift) fits a 3×3 grid to their centers and falls back to color regions and seams if the rectangles are inconclusive.
+- [ColorReader](Cubie/Core/ColorReader.swift) compares the interior of a sticker with its rim to handle center logos and glare. Fully clipped samples carry no vote.
+- [SteadyFace](Cubie/Core/SteadyFace.swift) aligns recent readings and waits for at least three agreeing votes per sticker. It smooths the displayed grid separately so a brief pause in detection adds no votes.
 - [SeamFinder](Cubie/Core/SeamFinder.swift) looks for pairs of grid lines when same-colored stickers merge. It scores candidate grids against the local contrast of the seams and sticker interiors.
 - [FaceScan](Cubie/Core/FaceScan.swift) groups faces by center color and checks candidate rotations against the legal edges, corners and permutations of a physical cube.
 - [Cube](Cubie/Core/Cube.swift) represents each sticker by its location and outward normal. The solver and [renderer](Cubie/Views/CubeRenderer.swift) share that coordinate system.
