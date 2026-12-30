@@ -1,0 +1,12 @@
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+.env
+.env.*
+*.mobileprovision
+*.p12
+*.p8
+*.xcuserdatad
+Screenshots/Previous/
