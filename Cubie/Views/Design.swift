@@ -1,10 +1,21 @@
 import SwiftUI
 
 extension Color {
-    static let ink = Color(red: 0.069, green: 0.088, blue: 0.15)
-    static let detail = Color(red: 0.345, green: 0.37, blue: 0.46)
+    private static func adaptive(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+    static let surface = adaptive(.white, .black)
+    static let graphite = Color(red: 0.069, green: 0.088, blue: 0.15)
+    static let ink = adaptive(UIColor(graphite), .white)
+    static let link = adaptive(UIColor(accent), UIColor(red: 0.38, green: 0.67, blue: 1, alpha: 1))
+    static let neutralTile = adaptive(UIColor(red: 0.76, green: 0.795, blue: 0.862, alpha: 1),
+                                      UIColor(white: 0.33, alpha: 1))
+    static let seam = adaptive(.clear, UIColor(white: 1, alpha: 0.15))
+    static let detail = adaptive(UIColor(red: 0.345, green: 0.37, blue: 0.46, alpha: 1),
+                                 UIColor(white: 0.71, alpha: 1))
     static let accent = Color(red: 0.105, green: 0.345, blue: 0.984)
-    static let mist = Color(red: 0.945, green: 0.953, blue: 0.976)
+    static let mist = adaptive(UIColor(red: 0.945, green: 0.953, blue: 0.976, alpha: 1),
+                               UIColor(white: 0.105, alpha: 1))
 }
 
 extension Face {
@@ -12,7 +23,16 @@ extension Face {
 }
 
 struct Studio: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        if scheme == .dark {
+            Color.black.ignoresSafeArea()
+        } else {
+            light.ignoresSafeArea()
+        }
+    }
+
+    private var light: some View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.967, green: 0.977, blue: 1),
                                     Color(red: 0.85, green: 0.90, blue: 1),
@@ -20,7 +40,7 @@ struct Studio: View {
                            startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [.white.opacity(0.95), .white.opacity(0)],
                            center: UnitPoint(x: 0.22, y: 0.29), startRadius: 10, endRadius: 335)
-        }.ignoresSafeArea()
+        }
     }
 }
 
@@ -88,8 +108,11 @@ struct PrimaryButton: View {
 struct Paper: View {
     var body: some View {
         UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36, style: .continuous)
-            .fill(.white)
-            .shadow(color: Color(red: 0.18, green: 0.27, blue: 0.52).opacity(0.05), radius: 22, y: -6)
+            .fill(Color.surface)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.seam).frame(height: 0.5).padding(.horizontal, 22)
+            }
+            .shadow(color: Color.black.opacity(0.045), radius: 22, y: -6)
             .ignoresSafeArea(edges: .bottom)
     }
 }
@@ -145,12 +168,12 @@ struct OrbitCube: View {
             let d = min(geo.size.width, geo.size.height)
             let position = adjusted(drag)
             ZStack {
-                Ellipse().fill(Color.ink.opacity(0.22)).frame(width: d*0.57, height: d*0.065)
+                Ellipse().fill(Color.graphite.opacity(0.22)).frame(width: d*0.57, height: d*0.065)
                     .blur(radius: d*0.041)
                     .offset(y: d * 0.483)
                 CubeArt(cube: cube, move: move, progress: progress, yaw: position.yaw,
                         pitch: position.pitch, zoom: position == .overhead ? 1.28 : 0.94)
-                    .shadow(color: .ink.opacity(0.08), radius: d*0.048, x: d*0.012, y: d*0.042)
+                    .shadow(color: .black.opacity(0.08), radius: d*0.048, x: d*0.012, y: d*0.042)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -218,9 +241,10 @@ struct Workspace<StageView: View, Controls: View>: View {
                 .frame(maxWidth: .infinity, minHeight: max(0, height - inset * 2))
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(.white)
+        .background(Color.surface)
         .clipShape(.rect(cornerRadius: 32))
-        .shadow(color: Color.ink.opacity(0.06), radius: 16, y: 6)
+        .overlay(RoundedRectangle(cornerRadius: 32).strokeBorder(Color.seam, lineWidth: 0.75))
+        .shadow(color: Color.black.opacity(0.06), radius: 16, y: 6)
         .padding(.vertical, inset)
         .padding(.horizontal, inset)
         .frame(height: height)

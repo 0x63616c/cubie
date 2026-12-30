@@ -10,7 +10,7 @@ struct Diagram: View {
             let s = min(size.width, size.height)
             let unit = s / 4
             let tiles = (grip ?? pattern.cube).tiles
-            let muted = Color(red: 0.76, green: 0.795, blue: 0.862)
+            let muted = Color.neutralTile
             let yellow = Color(red: 1, green: 0.78, blue: 0.01)
             func paint(_ rect: CGRect, _ c: Color, _ radius: Double) {
                 context.fill(Path(roundedRect: rect, cornerRadius: radius), with: .color(c))
@@ -108,7 +108,7 @@ struct CaseLibrary: View {
                 }
             }
         }
-        .background(.white)
+        .background(Color.surface)
         .toolbar(.hidden, for: .navigationBar)
     }
 

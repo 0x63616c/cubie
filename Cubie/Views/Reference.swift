@@ -2,15 +2,20 @@ import SwiftUI
 
 struct HelpView: View {
     var notationOnly = false
+    var scanning = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             List {
                 if !notationOnly {
                     Section("Your cube") {
-                        Text("Show one whole face with the indicated color above it. Rotate the whole cube between photos without twisting any layers.")
-                        Text("Tap a color, then tap any sticker to correct it.")
+                        Text("Start with any face. Keep all nine stickers in view until its grid fills in.")
+                        Text("Turn the whole cube to show a new center. Any side can be on top. Keep the layers together.")
+                        Text("Tap the shutter to take a photo yourself or choose up to six from Photos, one per face.")
+                        Text("Tap a scanned face to edit it. Choose a color, then tap the sticker to change it.")
                     }
+                }
+                if !notationOnly && !scanning {
                     Section("Recognize a case") {
                         Text("If only the last layer remains, open Patterns and match the yellow stickers.")
                         Text("Look straight down at yellow. The strip below each diagram faces you. Gray stickers can be any other color.")
@@ -18,20 +23,23 @@ struct HelpView: View {
                         Text("Drag the cube to inspect it. Double-tap to reset. Tap a move to go to the position just before that turn.")
                     }
                 }
-                Section("Face turns") {
-                    Text("Turn clockwise as you look directly at the named face. Keep holding the cube the same way throughout.")
-                    ForEach(Face.allCases, id: \.self) { face in
-                        LabeledContent(face.name + " face", value: face.letter)
+                if !scanning {
+                    Section("Face turns") {
+                        Text("Turn clockwise as you look directly at the named face. Keep holding the cube the same way throughout.")
+                        ForEach(Face.allCases, id: \.self) { face in
+                            LabeledContent(face.name + " face", value: face.letter)
+                        }
+                        LabeledContent("Counterclockwise", value: "′")
+                        LabeledContent("Half turn", value: "2")
                     }
-                    LabeledContent("Counterclockwise", value: "′")
-                    LabeledContent("Half turn", value: "2")
-                }
-                Section("Layers") {
-                    LabeledContent("Middle slice, same direction as L", value: "M")
-                    LabeledContent("Both right layers together", value: "r")
+                    Section("Layers") {
+                        LabeledContent("Middle slice, same direction as L", value: "M")
+                        LabeledContent("Both right layers together", value: "r")
+                    }
                 }
             }
-            .navigationTitle(notationOnly ? "Move notation" : "Cubie guide")
+            .pureBlackList()
+            .navigationTitle(scanning ? "How to scan" : notationOnly ? "Move notation" : "Cubie guide")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", systemImage: "checkmark") { dismiss() }
@@ -75,6 +83,7 @@ struct HistoryView: View {
                                            description: Text("Cubes you scan or enter appear here."))
                 }
             }
+            .pureBlackList()
             .navigationTitle("Recent cubes")
             .toolbar {
                 if !recent.isEmpty {

@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		065AA7703CC95FC36545A7A3 /* ColorReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B719A7CF87AA69762CDD6284 /* ColorReader.swift */; };
+		0F43CFDB0B6D334997000DFA /* ScanArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980F9CA1D9B8DC32C018BD1A /* ScanArtwork.swift */; };
 		3841AD78D00DEB41D2FB70DB /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F71D3AAB2C71D57BFA2C84 /* CaptureView.swift */; };
 		5A01D700FB7EC9341C622A81 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA83DA8D827C6D2D13F5F1F /* Design.swift */; };
 		758675C3059485BC4EF86B4F /* Patterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = A407C7260517B65C459CF916 /* Patterns.swift */; };
 		87241C5A68A49203CDAD7B51 /* CubeRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65281F87A6EDB63287F9E17 /* CubeRenderer.swift */; };
 		8DD1BCEED4CA6F8B672E7BB4 /* Cube.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7A9CFE68C34CB67AFF9DC7 /* Cube.swift */; };
+		BAACF4F56102777ED7A3F231 /* FaceScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5B69F6E537952BD2875EC0 /* FaceScan.swift */; };
 		D07E05D89139047DE9097530 /* FaceOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BD1AD609FC08E3AC50D6F64 /* FaceOverlay.swift */; };
 		D30436F220BF83EA176259FE /* TwoPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A5FD14718575AE3CD6DC98E /* TwoPhase.swift */; };
 		D912F5B1BC0849FE70DA6178 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9E7F3ABDD54ED4D4F4537F6 /* Library.swift */; };
@@ -22,10 +24,12 @@
 		F4C08F6DA22634EA76773FB6 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E993B49DFB5EB6E39261E9C /* Player.swift */; };
 		FCFAC101E7CEFE9B8F84F047 /* CubieApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47774AACDE9C41420F7E1285 /* CubieApp.swift */; };
 		FECE305C6B0276D672DCC3EE /* FaceFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A3A37150C966829D7704C1 /* FaceFinder.swift */; };
+		FED5A6ABA2854C58B0C33AC6 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A63D3294D7A12C40243A18 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0AFA9B3EED10ACFEEDC7D62E /* Reference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reference.swift; sourceTree = "<group>"; };
+		1D5B69F6E537952BD2875EC0 /* FaceScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceScan.swift; sourceTree = "<group>"; };
 		2E993B49DFB5EB6E39261E9C /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
 		2F7A9CFE68C34CB67AFF9DC7 /* Cube.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cube.swift; sourceTree = "<group>"; };
 		3225874F675C3AEBCE313986 /* Cubie.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Cubie.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -33,6 +37,7 @@
 		522832AA8B0DD33B2471B34A /* Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Camera.swift; sourceTree = "<group>"; };
 		5BD1AD609FC08E3AC50D6F64 /* FaceOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceOverlay.swift; sourceTree = "<group>"; };
 		6A5FD14718575AE3CD6DC98E /* TwoPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoPhase.swift; sourceTree = "<group>"; };
+		980F9CA1D9B8DC32C018BD1A /* ScanArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanArtwork.swift; sourceTree = "<group>"; };
 		A407C7260517B65C459CF916 /* Patterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Patterns.swift; sourceTree = "<group>"; };
 		A8A3A37150C966829D7704C1 /* FaceFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceFinder.swift; sourceTree = "<group>"; };
 		B719A7CF87AA69762CDD6284 /* ColorReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorReader.swift; sourceTree = "<group>"; };
@@ -40,6 +45,7 @@
 		D65281F87A6EDB63287F9E17 /* CubeRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeRenderer.swift; sourceTree = "<group>"; };
 		E0F71D3AAB2C71D57BFA2C84 /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
 		E103FC0FA1D27FF2A590F5EF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E2A63D3294D7A12C40243A18 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EDA83DA8D827C6D2D13F5F1F /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -52,6 +58,7 @@
 				B9E7F3ABDD54ED4D4F4537F6 /* Library.swift */,
 				2E993B49DFB5EB6E39261E9C /* Player.swift */,
 				0AFA9B3EED10ACFEEDC7D62E /* Reference.swift */,
+				E2A63D3294D7A12C40243A18 /* SettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -62,6 +69,7 @@
 				522832AA8B0DD33B2471B34A /* Camera.swift */,
 				E0F71D3AAB2C71D57BFA2C84 /* CaptureView.swift */,
 				5BD1AD609FC08E3AC50D6F64 /* FaceOverlay.swift */,
+				980F9CA1D9B8DC32C018BD1A /* ScanArtwork.swift */,
 			);
 			path = Scan;
 			sourceTree = "<group>";
@@ -80,6 +88,7 @@
 				B719A7CF87AA69762CDD6284 /* ColorReader.swift */,
 				2F7A9CFE68C34CB67AFF9DC7 /* Cube.swift */,
 				A8A3A37150C966829D7704C1 /* FaceFinder.swift */,
+				1D5B69F6E537952BD2875EC0 /* FaceScan.swift */,
 				A407C7260517B65C459CF916 /* Patterns.swift */,
 				6A5FD14718575AE3CD6DC98E /* TwoPhase.swift */,
 			);
@@ -182,10 +191,13 @@
 				5A01D700FB7EC9341C622A81 /* Design.swift in Sources */,
 				FECE305C6B0276D672DCC3EE /* FaceFinder.swift in Sources */,
 				D07E05D89139047DE9097530 /* FaceOverlay.swift in Sources */,
+				BAACF4F56102777ED7A3F231 /* FaceScan.swift in Sources */,
 				D912F5B1BC0849FE70DA6178 /* Library.swift in Sources */,
 				758675C3059485BC4EF86B4F /* Patterns.swift in Sources */,
 				F4C08F6DA22634EA76773FB6 /* Player.swift in Sources */,
 				F02935C9408CED299B88370F /* Reference.swift in Sources */,
+				0F43CFDB0B6D334997000DFA /* ScanArtwork.swift in Sources */,
+				FED5A6ABA2854C58B0C33AC6 /* SettingsView.swift in Sources */,
 				D30436F220BF83EA176259FE /* TwoPhase.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -227,7 +239,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -265,7 +277,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cubie;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Photograph each face to read your cube’s colors.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the six faces of your cube to read the sticker colors.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -287,7 +299,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Cubie;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Photograph each face to read your cube’s colors.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the six faces of your cube to read the sticker colors.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -336,7 +348,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 5;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

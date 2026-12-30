@@ -1,6 +1,6 @@
 # Cubie
 
-Cubie is a native iPhone app that turns six photos of a 3×3 cube into a step-by-step 3D solve. You can drag the cube to inspect it, replay a turn, or slow down the animation. Recognition and solving run on the device.
+Cubie is a native iPhone app that scans a 3×3 cube and animates the solution one move at a time. You can drag the cube to inspect it, replay a turn, or slow down the animation. Recognition and solving run on the device.
 
 <p align="center">
   <img src="Screenshots/Home.png" height="320" alt="Cubie home on iPhone">
@@ -9,17 +9,29 @@ Cubie is a native iPhone app that turns six photos of a 3×3 cube into a step-by
 
 ## Scan a cube
 
-1. Tap **Scan cube**. Show the requested center with the indicated color above it. Keep the whole face visible.
-2. Hold steady for automatic capture. You can also use the shutter or import an image from Photos. If the grid misses, drag its four handles to the centers of the corner stickers.
-3. Check the colors. To make a correction, choose a swatch and tap the sticker. Use the rotate button if the face is sideways.
-4. Tap **Next face** and rotate the whole cube without twisting a layer. After the sixth face, tap **Solve cube**.
-5. Start with yellow up and blue facing you. Play the solution or use the arrows to step through it. Tap a move to jump to the position just before that turn.
+1. Tap **Scan cube**. Hold any face steady with all nine stickers visible.
+2. When the grid fills in, turn the whole cube to show a new center. Keep the layers together. Any side can be on top. Cubie skips faces it has already saved.
+3. After all six faces, compare the 3D preview with your cube. If more than one arrangement fits, hold the indicated colors in front and on top, then tap the matching grid.
+4. Tap **Solve cube**. Start with yellow up and blue facing you. Play the solution or use the arrows to step through it. Tap a move to jump to the position just before that turn.
 
-Cubie assumes a standard color scheme with red on the right when yellow is up and blue is in front. Reflections, deep shadows, and obscured seams can affect detection. Try diffuse light or use **Enter manually**. Recent cubes stores up to 20 positions and their dates.
+You can also tap the shutter or import up to six pictures at once from Photos, one per face. For a blurry or tilted photo, drag the four dots to the centers of the corner stickers, then tap **Read face**.
+
+Tap a face to correct a sticker or retake it. If one sticker could explain a color mismatch, Cubie marks it and asks before changing it. Reflections and deep shadows can affect detection. Try diffuse light or use **Enter manually**.
+
+Cubie assumes a standard color scheme with red on the right when yellow is up and blue is in front. Recent cubes stores up to 20 positions and their dates.
 
 <p align="center">
   <img src="Screenshots/Adjustment.png" width="48%" alt="Adjusting the sample points on a tilted synthetic test image">
-  <img src="Screenshots/Fish.png" width="48%" alt="Playing the seven moves of Sune">
+  <img src="Screenshots/Review.png" width="48%" alt="Checking the assembled cube in dark mode">
+</p>
+
+## Settings
+
+Tap the gear on the home screen. Choose **System** to follow iOS, **Light**, or **Dark** for a pure black background. Turn off **Auto capture** to use the shutter for each face.
+
+<p align="center">
+  <img src="Screenshots/Settings.png" height="280" alt="Appearance and auto capture settings">
+  <img src="Screenshots/Folded.png" height="280" alt="Cubie on a folded iPhone Duo in dark mode">
 </p>
 
 ## Learn and practice
@@ -40,13 +52,14 @@ The Xcode project is checked in. If you change the project structure, update [pr
 
 ## Test
 
-Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, and the steady-capture threshold.
+Run `./Tests/run.sh` on a Mac with Swift installed. The checks cover move inverses, impossible states, 200 seeded scrambles, 1,000 last-layer combinations, rotated cases, image sampling, 54 synthetic face images, 288 combinations of camera angle and scale with a center logo, the steady-capture threshold, and 200 cubes with independently rotated faces. A sequence of synthetic frames also exercises detection through playback, including a duplicate face.
 
-For a device check, photograph a known scramble and compare each review grid with the face you just scanned. Play the returned moves on the cube. Test folding during review and playback to check that the current face and move are preserved.
+For a device check, scan a known scramble in a different order each time. Hold a face in view for an extra second to check that it counts once. Compare the preview with the cube and play the returned moves. Test folding during review and playback to check that the current face and move are preserved.
 
 ## Implementation
 
 - [FaceFinder](Cubie/Core/FaceFinder.swift) groups sticker pixels and fits a 3×3 grid at the observed position, tilt and scale. It checks for agreement across live frames before accepting a face.
+- [FaceScan](Cubie/Core/FaceScan.swift) groups faces by center color and checks candidate rotations against the legal edges, corners and permutations of a physical cube.
 - [Cube](Cubie/Core/Cube.swift) represents each sticker by its location and outward normal. The solver and [renderer](Cubie/Views/CubeRenderer.swift) share that coordinate system.
 - [TwoPhase](Cubie/Core/TwoPhase.swift) implements [Herbert Kociemba’s two-phase method](https://www.kociemba.org/math/twophase.htm). It builds its tables in memory and verifies the returned sequence by replay. Move counts are not guaranteed to be minimal.
 - [Patterns](Cubie/Core/Patterns.swift) derives each example by applying its inverse algorithm to a solved cube. [J Perm’s last-layer guide](https://jperm.net/3x3/cfop/ll) explains the orientation and permutation stages.

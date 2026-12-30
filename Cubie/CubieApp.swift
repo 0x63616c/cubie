@@ -5,14 +5,14 @@ import SwiftUI
         WindowGroup {
             Home()
                 .foregroundStyle(Color.ink)
-                .tint(.accent)
-                .preferredColorScheme(.light)
+                .tint(.link)
+                .background { WindowAppearance() }
         }
     }
 }
 
 private enum Panel: String, Identifiable {
-    case help, history, moves
+    case settings, history, moves
     var id: String { rawValue }
 }
 
@@ -47,7 +47,7 @@ struct Home: View {
                         Text("Cubie").lineLimit(1).minimumScaleFactor(0.72).font(.system(size: 37, weight: .bold, design: .rounded)).tracking(-1.3)
                         Spacer(minLength: 2)
                         RoundTool("clock.arrow.circlepath", "Recent cubes") { panel = .history }
-                        RoundTool("questionmark", "How to use Cubie") { panel = .help }
+                        RoundTool("gearshape", "Settings") { panel = .settings }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
@@ -99,7 +99,7 @@ struct Home: View {
         }) { panel in
             Group {
                 switch panel {
-                case .help: HelpView()
+                case .settings: SettingsView()
                 case .history: HistoryView(recent: recent, clear: { history = Data() }, open: open)
                 case .moves: MoveGuide()
                 }

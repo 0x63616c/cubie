@@ -39,6 +39,21 @@ struct FaceReading: Sendable {
     let grid: FaceGrid
     let tiles: [Face]
     let reliable: Bool
+
+    // Near 45° either corner can become the grid origin from frame to frame.
+    // Rotate colors and corners together before resetting a steady hold.
+    func agrees(with other: FaceReading) -> Bool {
+        guard tiles[4] == other.tiles[4] else { return false }
+        var colors = tiles
+        var aligned = grid
+        for _ in 0..<4 {
+            if colors == other.tiles && aligned.distance(to: other.grid) < 0.05 { return true }
+            colors = FaceScan.clockwise(colors)
+            let last = aligned.corners.removeLast()
+            aligned.corners.insert(last, at: 0)
+        }
+        return false
+    }
 }
 
 /// Segment sticker interiors before fitting a lattice. This avoids requiring
@@ -121,13 +136,13 @@ struct FaceFinder {
             for right in regions {
                 let u = right.center - anchor.center
                 let a = u.magnitude
-                guard u.x > 0.78*a, a > anchor.side*0.8, a < anchor.side*1.84,
+                guard u.x > 0.58*a, a > anchor.side*0.8, a < anchor.side*1.84,
                       right.side > a*0.47, right.side < a*1.26 else { continue }
                 for below in regions {
                     let v = below.center - anchor.center
                     let b = v.magnitude
                     let area = u.x*v.y - u.y*v.x
-                    guard v.y > 0.78*b, area > a*b*0.83, b > 0.58*a, b < 1.65*a,
+                    guard v.y > 0.58*b, area > a*b*0.83, b > 0.58*a, b < 1.65*a,
                           below.side > b*0.47, below.side < b*1.26 else { continue }
                     // The anchor can occupy any one of the upper left 2×2 cells.
                     for k in 0..<4 {
@@ -169,15 +184,25 @@ struct FaceFinder {
 
     func sample(_ grid: FaceGrid) -> FaceReading {
         let step = (grid.corners[1] - grid.corners[0]).magnitude * 0.5
-        let radius = max(1, Int(step * Double(size) * 0.16))
+        let height = (grid.corners[3] - grid.corners[0]).magnitude * 0.5
+        let spacing = min(step, height) * Double(size)
         var confident = true
-        let tiles = grid.centers.map { point -> Face in
+        let tiles = grid.centers.enumerated().map { index, point -> Face in
+            // A printed logo often covers the center cap. Sample a ring inside
+            // that sticker, leaving the other eight small patches unchanged.
+            let isCenter = index == 4 && spacing >= 9
+            let radius = max(1, Int(isCenter ? spacing * 0.31 : step * Double(size) * 0.16))
+            let inner = Int(spacing * 0.15)
             let x = min(size-1, max(0, Int(point.x * Double(size))))
             let y = min(size-1, max(0, Int(point.y * Double(size))))
             var counts = [Int](repeating: 0, count: 6)
             var total = 0
             for r in max(0,y-radius)...min(size-1,y+radius) {
                 for c in max(0,x-radius)...min(size-1,x+radius) {
+                    if isCenter {
+                        let distance = (r-y)*(r-y) + (c-x)*(c-x)
+                        if distance < inner*inner || distance > radius*radius { continue }
+                    }
                     let color = rgb(r*size+c)
                     total += 1
                     if color.max() < 45 { continue }
@@ -185,7 +210,7 @@ struct FaceFinder {
                 }
             }
             let choice = counts.indices.max { counts[$0] < counts[$1] }!
-            if counts[choice]*10 < total*7 { confident = false }
+            if total == 0 || counts[choice]*10 < total*7 { confident = false }
             return Face(rawValue: choice)!
         }
         return FaceReading(grid: grid, tiles: tiles, reliable: confident)
@@ -203,8 +228,7 @@ struct SteadyFace {
             last = nil
             return 0
         }
-        if let last, time - previous < 0.45, last.tiles == reading.tiles,
-           last.grid.distance(to: reading.grid) < 0.05 {
+        if let last, time - previous < 0.45, last.agrees(with: reading) {
             previous = time
             return min(1, (time - began) / 0.62)
         }
